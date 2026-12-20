@@ -1,8 +1,12 @@
 # CWTools Action
 
-Validate a Paradox mod with the [Millennium Dawn Rust CLI](https://github.com/MillenniumDawn/cwtools-vscode/tree/main/engine).
-The action reports findings by default. It needs no Docker image, .NET runtime,
-Ruby, bot account or write token.
+Antoni Baum ([Yard1](https://github.com/Yard1)) created the
+[original CWTools Action](https://github.com/cwtools/cwtools-action) to validate
+Paradox mods and show findings directly on GitHub pull requests.
+
+This Millennium Dawn fork uses the [Rust CLI](https://github.com/MillenniumDawn/cwtools-vscode/tree/main/engine)
+in place of the original .NET CLI. It reports findings by default and needs no
+Docker image, Ruby, bot account or write token.
 
 ## Run against Millennium Dawn
 
@@ -118,7 +122,9 @@ package. It does not scan Millennium Dawn on a push or pull request.
 
 ## Credits
 
-Originally created by Antoni Baum ([Yard1](https://github.com/Yard1)) for
-[CWTools](https://github.com/cwtools/cwtools), based on
-[gimenete/rubocop-action](https://github.com/gimenete/rubocop-action) by Alberto
-Gimeno. This fork retains the [MIT license](LICENSE).
+Yard1 built the original [CWTools](https://github.com/cwtools/cwtools)
+integration, including game and rules selection, changed-file filtering and
+inline annotations. He based the action on Alberto Gimeno's
+[rubocop-action](https://github.com/gimenete/rubocop-action).
+
+This fork retains Antoni Baum's 2019 copyright notice and [MIT license](LICENSE).
