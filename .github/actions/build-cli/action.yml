@@ -1,29 +1,78 @@
 ---
-name: Build the Rust CLI for this repository
-description: Build a known engine revision without depending on a release.
+name: Prepare the pinned Rust CLI
+description: Reuse a packaged Linux CLI or build it once on a cache miss.
 outputs:
   path:
-    description: Absolute path to the compiled CLI.
-    value: ${{ steps.build.outputs.path }}
+    description: Absolute path to the unpacked CLI.
+    value: ${{ steps.unpack.outputs.path }}
   commit:
     description: Engine source commit.
-    value: ${{ steps.source.outputs.commit }}
+    value: ${{ steps.pin.outputs.commit }}
+  package:
+    description: Directory with the archive and SHA256SUMS.
+    value: ${{ steps.pin.outputs.package }}
 runs:
   using: composite
   steps:
+    - name: Select the engine revision and Linux package
+      id: pin
+      shell: bash
+      run: |
+        [[ $RUNNER_OS == Linux && $RUNNER_ARCH =~ ^(X64|ARM64)$ ]]
+        commit=3f5d2083dd04f87b8aac35bb4ed27aec52e77950
+        {
+          echo "commit=$commit"
+          echo "key=cwtools-cli-v1-$RUNNER_OS-$RUNNER_ARCH-$commit"
+          echo "package=$RUNNER_TEMP/cwtools-package"
+          echo "archive=cwtools-linux-${RUNNER_ARCH,,}.tar.gz"
+        } >> "$GITHUB_OUTPUT"
+    - name: Restore the packaged CLI
+      id: cache
+      # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: ${{ steps.pin.outputs.key }}
+        path: ${{ steps.pin.outputs.package }}
     - name: Check out the Rust engine
-      id: source
+      if: steps.cache.outputs.cache-hit != 'true'
       # v7.0.1
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         repository: MillenniumDawn/cwtools-vscode
-        ref: 3f5d2083dd04f87b8aac35bb4ed27aec52e77950
+        ref: ${{ steps.pin.outputs.commit }}
         path: cwtools-vscode
         persist-credentials: false
-    - name: Build the standalone CLI
-      id: build
+    - name: Build and package the standalone CLI
+      if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: cwtools-vscode/engine
+      env:
+        PACKAGE: ${{ steps.pin.outputs.package }}
+        ARCHIVE: ${{ steps.pin.outputs.archive }}
       run: |
         cargo build --locked --release -p cwtools_cli
-        echo "path=$PWD/target/release/cwtools" >> "$GITHUB_OUTPUT"
+        mkdir "$PACKAGE"
+        tar -czf "$PACKAGE/$ARCHIVE" -C target/release cwtools \
+          -C "$PWD/.." LICENSE.md
+        cd "$PACKAGE"
+        sha256sum "$ARCHIVE" > SHA256SUMS
+    - name: Verify and unpack the CLI
+      id: unpack
+      shell: bash
+      working-directory: ${{ steps.pin.outputs.package }}
+      env:
+        ARCHIVE: ${{ steps.pin.outputs.archive }}
+      run: |
+        sha256sum "$ARCHIVE" | cmp - SHA256SUMS
+        binary="$RUNNER_TEMP/cwtools"
+        tar -xOzf "$ARCHIVE" cwtools > "$binary"
+        chmod 700 "$binary"
+        "$binary" validate --help
+        echo "path=$binary" >> "$GITHUB_OUTPUT"
+    - name: Save the verified package before scanning the mod
+      if: steps.cache.outputs.cache-hit != 'true'
+      # v6.1.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: ${{ steps.pin.outputs.key }}
+        path: ${{ steps.pin.outputs.package }}

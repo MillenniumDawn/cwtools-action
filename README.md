@@ -8,7 +8,7 @@ Ruby, bot account or write token.
 
 In this repository, select **Actions > Validate Millennium Dawn > Run workflow**.
 Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
-`cli_version` blank to build the pinned engine. The workflow runs only on request.
+`cli_version` blank to use the default package. The workflow runs only on request.
 
 - `fail_on: none` reports findings without failing the job. Choose `error` or
   `warning` to fail at that severity or higher. Setup and scan errors always fail.
@@ -18,6 +18,33 @@ Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
 - This scan uses pinned HOI4 rules and no base game. CW113, CW222 and CW500
   do not run without base-game data. The mod's `cwtools.toml` is ignored.
 
+## Reuse a CLI build
+
+The manual workflow and the example choose the CLI in this order:
+
+1. Set `cli_version` to test a specific release for one run.
+2. For long-term use, set the Actions repository variable `CWTOOLS_CLI_VERSION`
+   to an exact [cwtools-vscode release tag](https://github.com/MillenniumDawn/cwtools-vscode/releases).
+   The release must include `SHA256SUMS` and the Linux CLI archive. A VSIX-only
+   release such as `v4.0.19` will not work. Release runs never invoke Cargo.
+   Download and checksum failures stop the job.
+3. With neither set, the first run compiles the pinned Rust revision, packages
+   it with its license and caches the archive and checksum. Later runs in the
+   same cache scope skip both the engine checkout and compilation. A new engine
+   commit, platform, package format or an evicted cache requires a fresh build.
+
+For local testing, download `cwtools-linux-x64-<engine commit>` from a trusted
+**CI** run. GitHub keeps this test artifact for up to 90 days, independently of
+its cache. Unzip it, then run these commands inside the extracted directory:
+
+```sh
+sha256sum --check SHA256SUMS
+tar -xzf cwtools-linux-x64.tar.gz
+./cwtools validate --help
+```
+
+Keep the extracted `cwtools` binary to run it again without compiling.
+
 ## Use in your mod
 
 Copy [the manual GitHub workflow](examples/GitHub_CWToolsCI.yml) into
@@ -25,13 +52,8 @@ Copy [the manual GitHub workflow](examples/GitHub_CWToolsCI.yml) into
 validator separately. For a mod in a subdirectory, change `modPath` to
 `mod/your-folder`. For another game, change `game` and the rules checkout.
 
-Use `ubuntu-latest` with `contents: read`. The example builds from pinned Rust
-source unless you supply an exact [release tag](https://github.com/MillenniumDawn/cwtools-vscode/releases)
-that includes `SHA256SUMS` and a Linux CLI archive. A VSIX-only release such as
-`v4.0.19` cannot be downloaded as a CLI. A failed download or checksum check
-stops the job rather than switching builds.
-
-If your job already has a trusted executable and rules, call the action directly:
+Use `ubuntu-latest` with `contents: read`. If your job already has a trusted
+executable and rules, call the action directly:
 
 ```yaml
 - name: Validate mod
@@ -87,16 +109,12 @@ This fork is not a drop-in replacement for `cwtools/cwtools-action@v1.1.0`.
 - Remove the Checks API token. Annotations belong to the workflow step. Use the
   `report` output instead of a fixed `output.json` in the checkout.
 
-For GitLab, [the manual pipeline example](examples/GitLab_CWToolsCI.yml) calls
-`cwtools validate` directly. Supply the CLI on `PATH` and set `CWTOOLS_RULES`
-to a pinned rules directory. It uploads JSON instead of posting bot comments.
-
 ## Development
 
 Run `python3 -m unittest discover -s tests -v` with Python 3.11 or newer for the
-offline suite. CI also checks Ruff formatting and lint, runs actionlint, builds
-the pinned CLI and scans a small Stellaris fixture. It does not scan Millennium
-Dawn on a push or pull request.
+offline suite. CI also checks Ruff formatting and lint, runs actionlint and
+validates a small Stellaris fixture with the unpacked CLI before uploading the
+package. It does not scan Millennium Dawn on a push or pull request.
 
 ## Credits
 
