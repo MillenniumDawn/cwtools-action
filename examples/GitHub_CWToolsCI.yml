@@ -1,50 +1,69 @@
-# cwtools-action
-# https://github.com/cwtools/cwtools-action
-# Example GitHub Actions workflow file for a Hearts of Iron IV project
-# Will trigger on pushes to master, or when a pull request is made or updated
-# Will only trigger if files that can be checked by CWTools are pushed
-# Put in .github/workflows (create folders if they are not there)
+---
+name: Validate mod
 
-name: CWTools CI
+"on":
+  workflow_dispatch:
+    inputs:
+      cli_version:
+        description: Exact CLI release tag (blank builds the pinned source)
+        type: string
+        required: false
+      fail_on:
+        description: Fail on findings at or above this severity
+        type: choice
+        options: [none, error, warning]
+        default: none
 
-on:
-  push:
-    branches:    
-    - master
-    paths:
-    - '**/*.txt'
-    - '**/*.yml'
-    - '**/*.gfx'
-    - '**/*.gui'
-    - '!.**'
-    - '!tutorial/**'
-    - '!changelog.txt'
-    - '!interface/credits.txt'
-  pull_request:
-    paths:
-    - '**/*.txt'
-    - '**/*.yml'
-    - '**/*.gfx'
-    - '**/*.gui'
-    - '!.**'
-    - '!tutorial/**'
-    - '!changelog.txt'
-    - '!interface/credits.txt'
+permissions:
+  contents: read
 
 jobs:
-  cwtools_job:
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-    - uses: actions/checkout@v1
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        locLanguages: "english russian" # change this to what localisation languages your mod supports 
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - name: Upload output.json
-      if: always()
-      uses: actions/upload-artifact@v1.1.0
-      with:
-        name: cwtools_output
-        path: output.json
+      - name: Check out the action and build helper
+        # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: MillenniumDawn/cwtools-action
+          ref: c40ada050969754a0db575cf3f3c296b277f2558
+          path: validator
+          persist-credentials: false
+      - name: Build the pinned CLI
+        if: inputs.cli_version == ''
+        id: build
+        uses: ./validator/.github/actions/build-cli
+      - name: Check out HOI4 rules
+        # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: MillenniumDawn/cwtools-hoi4-config
+          ref: 5bfaef15c8a8bed0476e8cba7f830576a15dc939
+          path: rules
+          persist-credentials: false
+      - name: Check out your mod
+        # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: mod
+          persist-credentials: false
+      - name: Validate
+        id: scan
+        uses: ./validator
+        with:
+          cli-version: ${{ inputs.cli_version }}
+          cli-path: ${{ steps.build.outputs.path }}
+          game: hoi4
+          modPath: mod
+          rules-path: rules/Config
+          fail-on: ${{ inputs.fail_on }}
+      - name: Upload the detailed JSON
+        if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
+        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cwtools-report
+          path: ${{ steps.scan.outputs.report }}
+          if-no-files-found: error
+          retention-days: 14
