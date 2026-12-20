@@ -58,7 +58,7 @@ executable and rules, call the action directly:
 ```yaml
 - name: Validate mod
   id: scan
-  uses: MillenniumDawn/cwtools-action@c40ada050969754a0db575cf3f3c296b277f2558
+  uses: MillenniumDawn/cwtools-action@a29168a93d8e3a3b2d306aa0b39808e0408e6d52
   with:
     cli-path: ${{ runner.temp }}/bin/cwtools
     modPath: mod

@@ -5,7 +5,7 @@ name: Validate mod
   workflow_dispatch:
     inputs:
       cli_version:
-        description: Exact CLI release tag (blank builds the pinned source)
+        description: Override the default CLI with an exact release tag
         type: string
         required: false
       fail_on:
@@ -21,17 +21,19 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION }}
     steps:
       - name: Check out the action and build helper
         # v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: MillenniumDawn/cwtools-action
-          ref: c40ada050969754a0db575cf3f3c296b277f2558
+          ref: a29168a93d8e3a3b2d306aa0b39808e0408e6d52
           path: validator
           persist-credentials: false
-      - name: Build the pinned CLI
-        if: inputs.cli_version == ''
+      - name: Prepare the pinned CLI package
+        if: env.CLI_TAG == ''
         id: build
         uses: ./validator/.github/actions/build-cli
       - name: Check out HOI4 rules
@@ -52,7 +54,7 @@ jobs:
         id: scan
         uses: ./validator
         with:
-          cli-version: ${{ inputs.cli_version }}
+          cli-version: ${{ env.CLI_TAG }}
           cli-path: ${{ steps.build.outputs.path }}
           game: hoi4
           modPath: mod
