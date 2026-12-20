@@ -1,0 +1,65 @@
+---
+name: CI
+
+"on":
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+      - run: pipx run --spec ruff==0.16.0 ruff check .
+      - run: pipx run --spec ruff==0.16.0 ruff format --check .
+      - name: Lint workflows
+        run: >-
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          .github/workflows/*.yml examples/GitHub_CWToolsCI.yml
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-cli
+        id: build
+      - name: Validate a Stellaris fixture with the unpacked CLI
+        id: scan
+        uses: ./
+        with:
+          cli-path: ${{ steps.build.outputs.path }}
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+      - name: Check the known finding and the action outputs
+        env:
+          REPORT: ${{ steps.scan.outputs.report }}
+          COUNT: ${{ steps.scan.outputs.reported }}
+          ERRORS: ${{ steps.scan.outputs.errors }}
+          WARNINGS: ${{ steps.scan.outputs.warnings }}
+        run: |
+          test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
+          jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
+      - name: Upload the tested Linux CLI and checksum
+        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cwtools-linux-x64-${{ steps.build.outputs.commit }}
+          path: ${{ steps.build.outputs.package }}
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+          overwrite: true

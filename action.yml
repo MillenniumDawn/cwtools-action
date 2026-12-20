@@ -1,53 +1,70 @@
-# action.yml
-name: 'CWTools Action'
-description: 'Run CWTools on your Clausewitz mod PDXScript code in parallel to your builds'
+---
+name: CWTools Action
+description: Validate a Paradox mod with the Millennium Dawn Rust CLI.
 branding:
-  icon: 'check'  
-  color: 'purple'
-inputs: 
+  icon: check
+  color: purple
+
+inputs:
+  cli-version:
+    description: Exact cwtools-vscode release tag. Set this or cli-path.
+    required: false
+  cli-path:
+    description: Absolute path to a trusted local Rust cwtools binary.
+    required: false
   game:
-    description: 'What game to use. Supported values: hoi4, ck2, eu4, ir, stellaris, vic2.'
-    required: true
+    description: Game identifier accepted by cwtools validate.
+    default: hoi4
+    required: false
   modPath:
-    description: 'Path to the mod folder in $GITHUB_WORKSPACE (root of repository). (Default: "" - root of repository itself)'
+    description: Mod directory relative to the workspace.
+    default: .
     required: false
-    default: ''
-  cache:
-    description: 'Path to the full cache file (cwb.bz2) in $GITHUB_WORKSPACE (root of repository). Use an empty string to use metadata from cwtools/cwtools-cache-files (Default: use metadata)'
+  rules-path:
+    description: Path to a checked-out rules directory or .cwt file.
+    required: true
+  fail-on:
+    description: 'Severity gate: none, error, warning, info or hint.'
+    default: none
     required: false
-    default: ''
-  vanillaMode:
-    description: 'Whether to not use cache, and instead treat the project as a vanilla game installation folder - if you are a modder, you probably should not be using this. If True, cache input will be ignored (Default: False, set to anything other than 0 or blank for True)'
+  since:
+    description: Limit reported findings to changes since this Git ref.
     required: false
-    default: '0'
   locLanguages:
-    description: 'Which languages to check localisation for, space separated, lowercase (eg. "english spanish russian"). Note: May be different from game to game. (Default: english)'
+    description: Space-separated localization languages. Defaults to all.
     required: false
-    default: 'english'
-  rules:
-    description: 'What rules repository to use (Default: https://github.com/cwtools/cwtools-$INPUT_GAME-config.git)'
+  config:
+    description: Trusted cwtools.toml path. No automatic config discovery.
     required: false
-    default: '' #if empty, use cwtools/cwtools-$INPUT_GAME-config.git
-  rulesRef:
-    description: 'What ref on rules repo to checkout (Default: master)'
-    required: false
-    default: 'master'
-  changedFilesOnly:
-    description: 'Whether to only push offences in changed files (Default: True, set to 0 or blank for False)'
-    required: false
-    default: '1'
-  suppressedOffenceCategories:
-    description: 'What CWTools offence categories to suppress, in JSON format: {"failure":[], "warning":[], "notice":[]}'
-    required: false
-    default: '{"failure":[], "warning":[], "notice":[]}'
-  suppressedFiles:
-    description: 'Which files to completely ignore, in JSON format: ["path/from/root/repo/folder", "path/from/root/repo/folder"]'
-    required: false
-    default: '[]'
-  CWToolsCLIVersion:
-    description: 'Which CWTools.CLI version to use (Default: latest stable)'
-    required: false
-    default: ''
+
+outputs:
+  report:
+    description: Absolute path to detailed JSON, even on gate failure.
+    value: ${{ steps.validate.outputs.report }}
+  reported:
+    description: Number of reported findings across all severities.
+    value: ${{ steps.validate.outputs.reported }}
+  errors:
+    description: Number of errors.
+    value: ${{ steps.validate.outputs.errors }}
+  warnings:
+    description: Number of warnings.
+    value: ${{ steps.validate.outputs.warnings }}
+
 runs:
-  using: 'docker'
-  image: 'Dockerfile'
+  using: composite
+  steps:
+    - name: Validate mod
+      id: validate
+      shell: bash
+      env:
+        CLI_VERSION: ${{ inputs.cli-version }}
+        CLI_PATH: ${{ inputs.cli-path }}
+        GAME: ${{ inputs.game }}
+        MOD_PATH: ${{ inputs.modPath }}
+        RULES_PATH: ${{ inputs.rules-path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        SINCE: ${{ inputs.since }}
+        LOC_LANGUAGES: ${{ inputs.locLanguages }}
+        CONFIG_PATH: ${{ inputs.config }}
+      run: python3 -I "$GITHUB_ACTION_PATH/validate.py"

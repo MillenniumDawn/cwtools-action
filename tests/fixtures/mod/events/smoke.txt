@@ -1,0 +1,7 @@
+namespace = smoke
+
+country_event = {
+    id = smoke.1
+    title = "Smoke test"
+    desc = "Missing trigger for CW107"
+}

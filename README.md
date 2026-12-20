@@ -1,270 +1,130 @@
 # CWTools Action
 
-Run CWTools on your Clausewitz mod PDXScript code in parallel to your builds.
+Antoni Baum ([Yard1](https://github.com/Yard1)) created the
+[original CWTools Action](https://github.com/cwtools/cwtools-action) to validate
+Paradox mods and show findings directly on GitHub pull requests.
 
-If CWTools finds errors, warnings or suggestions in the mod code then they will be output.
+This Millennium Dawn fork uses the [Rust CLI](https://github.com/MillenniumDawn/cwtools-vscode/tree/main/engine)
+in place of the original .NET CLI. It reports findings by default and needs no
+Docker image, Ruby, bot account or write token.
 
-It will also insert them as inline feedback into your PRs ("Files changed" tab):
+## Run against Millennium Dawn
 
-![pr_example](./etc/cwtools_pr_example.png)
+In this repository, select **Actions > Validate Millennium Dawn > Run workflow**.
+Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
+`cli_version` blank to use the default package. The workflow runs only on request.
 
-## Setup
+- `fail_on: none` reports findings without failing the job. Choose `error` or
+  `warning` to fail at that severity or higher. Setup and scan errors always fail.
+- The run summary shows the mod, rules and engine revisions and finding counts.
+  Download `cwtools-md-report` for the full JSON, even if the severity check
+  failed. The artifact expires after 14 days.
+- This scan uses pinned HOI4 rules and no base game. CW113, CW222 and CW500
+  do not run without base-game data. The mod's `cwtools.toml` is ignored.
 
-**GitHub:** Can't use GitHub? Click [here](#gitlab) for GitLab installation instructions .
+## Reuse a CLI build
 
-In most cases, no setup is required beyond adding the following workflow yml file to your project (`.github/workflows` folder) and setting the correct game. See below for advanced configuration and an explanation of the tools used.
+The manual workflow and the example choose the CLI in this order:
 
-The following games require no further setup:
+1. Set `cli_version` to test a specific release for one run.
+2. For long-term use, set the Actions repository variable `CWTOOLS_CLI_VERSION`
+   to an exact [cwtools-vscode release tag](https://github.com/MillenniumDawn/cwtools-vscode/releases).
+   The release must include `SHA256SUMS` and the Linux CLI archive. A VSIX-only
+   release such as `v4.0.19` will not work. Release runs never invoke Cargo.
+   Download and checksum failures stop the job.
+3. With neither set, the first run compiles the pinned Rust revision, packages
+   it with its license and caches the archive and checksum. Later runs in the
+   same cache scope skip both the engine checkout and compilation. A new engine
+   commit, platform, package format or an evicted cache requires a fresh build.
 
-- HOI4
-- Stellaris
+For local testing, download `cwtools-linux-x64-<engine commit>` from a trusted
+**CI** run. GitHub keeps this test artifact for up to 90 days, independently of
+its cache. Unzip it, then run these commands inside the extracted directory:
 
-### Example workflow yml
-
-```yml
-name: CWTools CI
-
-on: [pull_request, push] # other events may work but are not supported
-
-jobs:
-  cwtools_job:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v1 # required
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # required, secret is automatically set by github
-
+```sh
+sha256sum --check SHA256SUMS
+tar -xzf cwtools-linux-x64.tar.gz
+./cwtools validate --help
 ```
 
-This action will create a new job called "CWTools", which will be used to annotate your code. Its success or failure state depends on the CWTools output.
+Keep the extracted `cwtools` binary to run it again without compiling.
 
-The full `output.json` log is saved to `$GITHUB_WORKSPACE`, and can be recovered with [actions/upload-artifact](https://github.com/actions/upload-artifact).
+## Use in your mod
 
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - name: Upload artifact
-      if: always() # so even if the check fails, the log is uploaded
-      uses: actions/upload-artifact@v1.1.0
-      with:
-        name: cwtools_output
-        path: output.json
+Copy [the manual GitHub workflow](examples/GitHub_CWToolsCI.yml) into
+`.github/workflows/` on your default branch. It checks out the mod, rules and
+validator separately. For a mod in a subdirectory, change `modPath` to
+`mod/your-folder`. For another game, change `game` and the rules checkout.
+
+Use `ubuntu-latest` with `contents: read`. If your job already has a trusted
+executable and rules, call the action directly:
+
+```yaml
+- name: Validate mod
+  id: scan
+  uses: MillenniumDawn/cwtools-action@a29168a93d8e3a3b2d306aa0b39808e0408e6d52
+  with:
+    cli-path: ${{ runner.temp }}/bin/cwtools
+    modPath: mod
+    rules-path: rules/Config
+    fail-on: error
 ```
 
-## Configuration
+### Inputs
 
-### game (required)
+Set `rules-path` and exactly one of `cli-path` or `cli-version`.
 
-What game to use. Allowed values: `hoi4`, `ck2`, `eu4`, `ir`, `stellaris`, `vic2`.
+| Input | Meaning |
+| --- | --- |
+| `cli-path` | Absolute path to a trusted Rust `cwtools` binary. Never run a binary from an untrusted mod checkout. |
+| `cli-version` | Exact `vX.Y.Z` or `vX.Y.Z-pre.N` tag. Verifies the Linux x64 or arm64 archive against the release's `SHA256SUMS`. |
+| `rules-path` | Directory containing `.cwt` rules or a single rules file. For HOI4 use `Config`, not the checkout root. |
+| `game` | Defaults to `hoi4`. The CLI also accepts `stellaris`, `eu4`, `eu5`, `ck2`, `ck3`, `vic2`, `vic3`, `ir` and `custom`. Coverage varies by game. |
+| `modPath` | Mod directory inside the workspace. Defaults to the workspace root. |
+| `fail-on` | `none` (default), `error`, `warning`, `info` or `hint`. Changes the exit status, not the report. |
+| `since` | Report only files changed since the merge base with this Git ref. Omit for a full scan. Fetch the relevant history first, for example with `fetch-depth: 0`. |
+| `locLanguages` | Space-separated languages such as `english french`. Defaults to all available languages. |
+| `config` | Explicit, trusted `cwtools.toml`. Without it the action passes an empty config to prevent automatic discovery. |
 
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
+Relative paths start at `GITHUB_WORKSPACE`. Paths inside `cwtools.toml` start at
+its directory. The action uses Bash and Python 3 with the standard library.
+Release downloads also need `curl`. Only source builds need Cargo.
 
-### modPath (optional)
+### Results
 
-Path to the mod folder in `$GITHUB_WORKSPACE` (root of repository). (Default: "" - root of repository itself)
+The action emits up to ten GitHub annotations, errors first. The step outputs
+`reported`, `errors` and `warnings` count the entire report. `report` is the
+absolute path to the CLI's `json-detailed` file in the runner's temp directory.
+Use `steps.scan.outputs.report` in a later step to upload it. The example checks
+for a report even on failure. Incomplete scans do not publish a report output.
 
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        modPath: "mod_folder"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
+### Migrating from the original action
 
-### cache (optional)
+This fork is not a drop-in replacement for `cwtools/cwtools-action@v1.1.0`.
 
-Path to the full cache file (`cwb.bz2`) in `$GITHUB_WORKSPACE` (root of repository). Use an empty string to use metadata from cwtools/cwtools-cache-files (Default: use metadata)
+- Replace `CWToolsCLIVersion` with a Rust CLI source above. Replace `rules` and
+  `rulesRef` with a pinned checkout and `rules-path`.
+- Replace `changedFilesOnly` with `since`. Full scans are now the default.
+- Replace `suppressedFiles` and `suppressedOffenceCategories` with `ignore-files`,
+  `ignore-dirs` or `ignore-codes` in an explicit config. These filters apply
+  before the severity check, not per annotation level.
+- The old `cache` archives and `vanillaMode` are not supported. For base-game
+  lookups use `vanilla` or a Rust `vanilla-cache` in the config.
+- Remove the Checks API token. Annotations belong to the workflow step. Use the
+  `report` output instead of a fixed `output.json` in the checkout.
 
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        cache: "cache/hoi4.cwb.bz2"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
+## Development
 
-### locLanguages (optional)
-
-Which languages to check localisation for, space separated, lowercase (eg. `english spanish russian`). Note: May be different from game to game. (Default: `english`)
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        locLanguages: "english spanish russian"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### vanillaMode (optional)
-
-Whether to not use cache, and instead treat the project as a vanilla game installation folder - if you are a modder, you probably should not be using this. If True, cache input will be ignored (Default: False, set to anything other than 0 or blank for True)
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        vanillaMode: "1"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### rules (optional)
-
-What rules repository to use (Default: `https://github.com/cwtools/cwtools-$INPUT_GAME-config.git`)
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        rules: "https://github.com/Yard1/cwtools-hoi4-config.git"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### rulesRef (optional)
-
-What ref on rules repo to checkout (Default: `master`)
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        rulesRef: "1.0.0"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### changedFilesOnly (optional)
-
-By default will only annotate changed files in a push or a pull request. In order to annotate all files set `changedFilesOnly` input to `"0"`.
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        changedFilesOnly: "0"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### suppressedOffenceCategories (optional)
-
-You can choose to suppress annotations with chosen CWTools offence category IDs (`CW###`) per GitHub severity type (failure, warning, notice).
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        suppressedOffenceCategories: '{"failure":["CW110", "CW210"], "warning":[], "notice":[]}' # will suppress CW110 and CW210 category failures, but will show those for warnings and notices
-      env:
-        default: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### suppressedFiles (optional)
-
-You can choose to suppress annotations completely in certain files. Use paths from root of repository, make sure to have no trailing whitespace. Globbing is not supported.
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        suppressedFiles: '["common/scripted_effects/my_effects.txt", "events/EventFile.txt"]' # will completely suppress any annotations in those two files
-      env:
-        default: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### CWToolsCLIVersion (optional)
-
-Which CWTools.CLI version to use (Default: latest stable).
-
-```yml
-    - uses: cwtools/cwtools-action@v1.1.0
-      with:
-        game: hoi4
-        CWToolsCLIVersion: '0.0.7'
-      env:
-        default: ${{ secrets.GITHUB_TOKEN }}
-```
-
-## GitLab
-
-**Due to limitations with GitLab, this currently only works for merge requests to master**
-
-[](gitlab)Running this action on GitLab is a bit more involved, requiring the creation of a bot account. It is also limited to providing comments on pull requests as shown here:
-
-![GitLab example](etc/cwtools_gitlab_pr_example.png)
-
-### Setting up the bot account
-
-1. Create a new GitLab account for this "bot" and give it "Reporter" access to your project.
-2. Log into the account, browse to [the Personal Access Token page](https://gitlab.com/profile/personal_access_tokens) and generate a PAT with "api" scope. Make a note of the token.
-3. Log back into your primary account.
-4. Browse to your Project and go to "Settings", "CI / CD", and open the section "Variables".
-5. Create a variable called "REVIEWDOG_GITLAB_API_TOKEN". Put the PAT generated above as the Value, then set it as "Masked" but **not** Protected.
-6. Press "Save variables".
-
-**Please note:** This PAT gives access to all projects the bot can access. If somebody gets access to your pipeline logs, it's possible (although not likely) that they could access the token.
-
-### Configuring gitlab-ci
-
-1. In the root of your project create a file called `.gitlab-ci.yml`
-2. Copy the contents of the example file [GitLab_CWToolsCI.yml](examples/GitLab_CWToolsCI.yml), found in /examples, into it.
-3. Configure the variables if desired (see above).
-4. Create a merge request and check it works!
-
-#### GitLab self-hosted
-
-If you're running your own instance of GitLab, you'll need to set the following two variables in addition to those in the default template:
-
-```
- - GITLAB_API: "https://example.gitlab.com/api/v4"
- - REVIEWDOG_INSECURE_SKIP_VERIFY: true
-```
-
-## How this works
-
-[CWTools](https://github.com/tboby/cwtools) is a .NET library that provides features to analyse and manipulate the scripting language used in Paradox Development Studio's games (PDXScript). This is mainly used in a VS Code extension, [cwtools-vscode](https://marketplace.visualstudio.com/items?itemName=tboby.cwtools-vscode). CWTools also provides a CLI tool [CWTools.CLI](https://www.nuget.org/packages/CWTools.CLI/) to allow automated anaylsis, which is what this action relies on.
-
-This action relies on two things:
-
-1. A set of valiation rules written for the game your mod is for
-2. A cache file containing key information from vanilla files
-
-### Validation rules
-
-The validation rules are taken from the master branch of the public repository for the game, e.g. [https://github.com/cwtools/cwtools-hoi4-config](https://github.com/cwtools/cwtools-hoi4-config). The settings `rules` and `rulesRef` can be used to specify an alternative repo, or to stay on an old version of the rules.
-
-### Vanilla cache file
-
-In order to validate correctly, CWTools requires certain data from the vanilla game files such as defined localisation, variables, etc. There are two formats of cache file:
-
-#### Metadata only
-
-The metadata format contains a limited set of information from vanilla, enough to run the main validator. For convenience CWTools automatically generates these metadata cache files for the latest public rules and latest version of each game. These are found [here](https://github.com/cwtools/cwtools-cache-files) and are used by default in this action (please note that not all games may be supported yet).
-
-#### Full
-
-The full format contains a more details, processed, version of the vanilla script files. This is required in order to provide accurate validation taking load order and file overrides into account. This is the same format used by cwtools-vscode. We do not provide these files, however this action can be configured to use them.
+Run `python3 -m unittest discover -s tests -v` with Python 3.11 or newer for the
+offline suite. CI also checks Ruff formatting and lint, runs actionlint and
+validates a small Stellaris fixture with the unpacked CLI before uploading the
+package. It does not scan Millennium Dawn on a push or pull request.
 
 ## Credits
 
-Created by Antoni Baum ([Yard1](https://github.com/Yard1)).
+Yard1 built the original [CWTools](https://github.com/cwtools/cwtools)
+integration, including game and rules selection, changed-file filtering and
+inline annotations. He based the action on Alberto Gimeno's
+[rubocop-action](https://github.com/gimenete/rubocop-action).
 
-Using [tboby/cwtools](https://github.com/tboby/cwtools).
-
-Based on [gimenete/rubocop-action](https://github.com/gimenete/rubocop-action) by Alberto Gimeno.
+This fork retains Antoni Baum's 2019 copyright notice and [MIT license](LICENSE).
