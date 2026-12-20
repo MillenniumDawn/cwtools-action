@@ -1,0 +1,29 @@
+---
+name: Build the Rust CLI for this repository
+description: Build a known engine revision without depending on a release.
+outputs:
+  path:
+    description: Absolute path to the compiled CLI.
+    value: ${{ steps.build.outputs.path }}
+  commit:
+    description: Engine source commit.
+    value: ${{ steps.source.outputs.commit }}
+runs:
+  using: composite
+  steps:
+    - name: Check out the Rust engine
+      id: source
+      # v7.0.1
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: MillenniumDawn/cwtools-vscode
+        ref: 3f5d2083dd04f87b8aac35bb4ed27aec52e77950
+        path: cwtools-vscode
+        persist-credentials: false
+    - name: Build the standalone CLI
+      id: build
+      shell: bash
+      working-directory: cwtools-vscode/engine
+      run: |
+        cargo build --locked --release -p cwtools_cli
+        echo "path=$PWD/target/release/cwtools" >> "$GITHUB_OUTPUT"
