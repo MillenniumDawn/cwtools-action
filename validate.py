@@ -158,7 +158,8 @@ def publish(groups: dict[str, list[dict]], report: Path) -> None:
             location += f",line={row['startLine']}"
             if "startColumn" in row:
                 location += f",col={row['startColumn']}"
-        message = escape(f"{row['code']}: {row['message']}")
+        # Syntax errors in the mod have no code.
+        message = escape(": ".join(filter(None, (row["code"], row["message"]))))
         print(f"::{SEVERITIES[row['severity']]} {location}::{message}")
 
     append(
@@ -198,7 +199,7 @@ def main() -> int:
     broken = [row for row in groups["Error"] if row["code"].startswith("CW60")]
     if broken:
         first = f"{broken[0]['file']}: {broken[0]['message']}"
-        raise ValueError(f"The rules have {len(broken)} errors. First: {first}")
+        raise ValueError(f"Errors in the rules: {len(broken)}. First: {first}")
     return result.returncode
 
 
