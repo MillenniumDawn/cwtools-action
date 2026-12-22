@@ -22,26 +22,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION }}
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.0' }}
     steps:
-      - name: Check out the action and build helper
-        # v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: MillenniumDawn/cwtools-action
-          ref: a29168a93d8e3a3b2d306aa0b39808e0408e6d52
-          path: validator
-          persist-credentials: false
-      - name: Prepare the pinned CLI package
-        if: env.CLI_TAG == ''
-        id: build
-        uses: ./validator/.github/actions/build-cli
+      - name: Find the HOI4 rules that the extension uses
+        id: pin
+        run: |
+          url=https://raw.githubusercontent.com/MillenniumDawn/cwtools-vscode/main/rules-pins-v2.json
+          commit=$(curl -fsSL --retry 2 "$url" \
+            | jq -er '.pins.hoi4 | select(test("^[0-9a-f]{40}$"))')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Check out HOI4 rules
         # v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: MillenniumDawn/cwtools-hoi4-config
-          ref: 5bfaef15c8a8bed0476e8cba7f830576a15dc939
+          ref: ${{ steps.pin.outputs.commit }}
           path: rules
           persist-credentials: false
       - name: Check out your mod
@@ -52,10 +47,9 @@ jobs:
           persist-credentials: false
       - name: Validate
         id: scan
-        uses: ./validator
+        uses: MillenniumDawn/cwtools-action@d1ae6e3a46f2a650b606190ebd425b99a19c1afc
         with:
           cli-version: ${{ env.CLI_TAG }}
-          cli-path: ${{ steps.build.outputs.path }}
           game: hoi4
           modPath: mod
           rules-path: rules/Config
