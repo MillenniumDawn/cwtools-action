@@ -52,7 +52,7 @@ rules, call the action directly:
 ```yaml
 - name: Validate mod
   id: scan
-  uses: MillenniumDawn/cwtools-action@d1ae6e3a46f2a650b606190ebd425b99a19c1afc
+  uses: MillenniumDawn/cwtools-action@00803493e93c9a853e79e15bb28d46b07cad80af
   with:
     cli-version: v4.2.0
     modPath: mod
