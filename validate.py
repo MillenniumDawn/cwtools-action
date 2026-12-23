@@ -147,8 +147,7 @@ def diagnostics(report: Path) -> dict[str, list[dict]]:
     return groups
 
 
-def publish(report: Path) -> None:
-    groups = diagnostics(report)
+def publish(groups: dict[str, list[dict]], report: Path) -> None:
     counts = {severity: len(rows) for severity, rows in groups.items()}
     total = sum(counts.values())
     # GitHub limits annotations per step. Prioritize errors over lower severities.
@@ -159,7 +158,8 @@ def publish(report: Path) -> None:
             location += f",line={row['startLine']}"
             if "startColumn" in row:
                 location += f",col={row['startColumn']}"
-        message = escape(f"{row['code']}: {row['message']}")
+        # Syntax errors in the mod have no code.
+        message = escape(": ".join(filter(None, (row["code"], row["message"]))))
         print(f"::{SEVERITIES[row['severity']]} {location}::{message}")
 
     append(
@@ -190,8 +190,16 @@ def main() -> int:
         )
     finally:
         print(f"\n::{token}::", flush=True)
-    if result.returncode in (0, 1):
-        publish(report)
+    if result.returncode not in (0, 1):
+        return result.returncode
+    groups = diagnostics(report)
+    publish(groups, report)
+    # The CLI keeps going with the rules it could load, so "fail-on: none" would
+    # pass on a scan that skipped part of the mod.
+    broken = [row for row in groups["Error"] if row["code"].startswith("CW60")]
+    if broken:
+        first = f"{broken[0]['file']}: {broken[0]['message']}"
+        raise ValueError(f"Errors in the rules: {len(broken)}. First: {first}")
     return result.returncode
 
 

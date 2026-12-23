@@ -126,6 +126,23 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(log.count("::warning file=mod/a.txt::"), 9)
         self.assertNotIn("\n::error::oops", log)
 
+    def test_broken_rules_fail_a_report_only_run_but_keep_the_report(self):
+        row = {
+            "severity": "Error",
+            "code": "CW604",
+            "file": "rules/Config/bad.cwt",
+            "message": "unclosed clause",
+        }
+        report = {"schemaVersion": 1, "reported": 1, "diagnostics": [row]}
+        with self.assertRaisesRegex(ValueError, r"bad\.cwt: unclosed clause"):
+            self.simulate(0, report)
+        self.assertIn("errors=1\n", self.output.read_text())
+
+    def test_finding_without_a_code_is_annotated_with_its_message_only(self):
+        row = {"severity": "Error", "code": "", "file": "a.txt", "message": "unclosed"}
+        self.simulate(0, {"schemaVersion": 1, "reported": 1, "diagnostics": [row]})
+        self.assertIn("::error file=a.txt::unclosed\n", self.log.getvalue())
+
     def test_incomplete_scan_does_not_publish_partial_data(self):
         for status in (2, 3, 4):
             with self.subTest(status=status):

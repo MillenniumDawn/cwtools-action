@@ -4,7 +4,7 @@ name: CI
 "on":
   pull_request:
   push:
-    branches: [master]
+    branches: [main]
 
 permissions:
   contents: read
@@ -28,19 +28,17 @@ jobs:
 
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build-cli
-        id: build
-      - name: Validate a Stellaris fixture with the unpacked CLI
+      - name: Validate a Stellaris fixture with a released CLI
         id: scan
         uses: ./
         with:
-          cli-path: ${{ steps.build.outputs.path }}
+          cli-version: v4.2.0
           game: stellaris
           modPath: tests/fixtures/mod
           rules-path: tests/fixtures/rules
@@ -53,13 +51,3 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
-      - name: Upload the tested Linux CLI and checksum
-        # v7.0.2
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: cwtools-linux-x64-${{ steps.build.outputs.commit }}
-          path: ${{ steps.build.outputs.package }}
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
-          overwrite: true
