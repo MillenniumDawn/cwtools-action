@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.0' }}
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.1' }}
     steps:
       - name: Find the HOI4 rules that the extension uses
         id: pin

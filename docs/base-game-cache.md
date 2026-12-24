@@ -2,7 +2,7 @@
 
 A GitHub runner has no Hearts of Iron IV, so by default the action cannot tell a
 missing sprite, idea or event from one that the base game defines. It skips those
-checks (CW113, CW222, CW500 and newer ones that need the base game).
+checks (CW113, CW222, CW292, CW500).
 
 A base game cache turns them on. It is one `.cwv` file, made once on a PC that
 has the game, uploaded to a GitHub release, and downloaded by each run. The
@@ -13,10 +13,10 @@ used here.
 
 | Change | What happens with the old file |
 | --- | --- |
-| New CWTools CLI version | It is refused if the cache format changed. The run fails and says so. A file made with v4.2.0 does not work with any later release, so make a new one when you update. |
+| New CWTools CLI version | It is refused if the cache format changed. The run fails and says so. Plan to make a new file for every release. |
 | `replace_path` added to or removed from the mod's `descriptor.mod` | It is refused. The run fails and says so. |
 | Game patch | It is still used, and new base game names are reported as missing. **Nothing warns you.** |
-| New rules | It is still used, and some names may be missing. Versions after v4.2.0 show a warning. |
+| New rules | It is still used, and some names may be missing. v4.2.2 and later show a warning. |
 
 A file belongs to one mod, because it leaves out the base game files that the
 mod's `replace_path` lines hide.
@@ -42,7 +42,7 @@ $rules = "C:\cwtools-hoi4-config\Config"
 ```
 
 The second command fits the file to the mod. It must print `Rebuilt vanilla
-cache` if the mod has `replace_path` lines. Versions after v4.2.0 can do both in
+cache` if the mod has `replace_path` lines. v4.2.2 and later can do both in
 one step:
 
 ```powershell
@@ -64,9 +64,9 @@ Name the release after the game and CLI versions, so that an old workflow run
 still finds the file it was made for:
 
 ```bash
-gh release create hoi4-1.20.2-cli-4.2.0 base-game.cwv \
+gh release create hoi4-1.20.2-cli-4.2.1 base-game.cwv \
   --repo OWNER/REPO --prerelease \
-  --title "Base game cache: HOI4 1.20.2, CLI v4.2.0" \
+  --title "Base game cache: HOI4 1.20.2, CLI v4.2.1" \
   --notes "Used by the validation workflow. Not a mod release."
 ```
 
@@ -92,11 +92,11 @@ In **your own workflow**, download the file and pass it on:
 - name: Download the base game cache
   run: >-
     curl -fsSL --retry 2 -o base-game.cwv
-    https://github.com/OWNER/REPO/releases/download/hoi4-1.20.2-cli-4.2.0/base-game.cwv
+    https://github.com/OWNER/REPO/releases/download/hoi4-1.20.2-cli-4.2.1/base-game.cwv
 - name: Validate
   uses: MillenniumDawn/cwtools-action@<commit>
   with:
-    cli-version: v4.2.0
+    cli-version: v4.2.1
     modPath: mod
     rules-path: rules/Config
     vanilla-cache: base-game.cwv

@@ -38,7 +38,7 @@ jobs:
         id: scan
         uses: ./
         with:
-          cli-version: v4.2.0
+          cli-version: v4.2.1
           game: stellaris
           modPath: tests/fixtures/mod
           rules-path: tests/fixtures/rules
@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLI: v4.2.0
+      CLI: v4.2.1
       FIXTURE: tests/fixtures/base-game
     steps:
       # v7.0.1

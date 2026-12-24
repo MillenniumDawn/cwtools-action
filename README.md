@@ -22,7 +22,7 @@ Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
   failed. The artifact expires after 14 days.
 - This scan uses the HOI4 rules that the VS Code extension currently uses, read
   from [`rules-pins-v2.json`](https://github.com/MillenniumDawn/cwtools-vscode/blob/main/rules-pins-v2.json),
-  and no base game, so CW113, CW222 and CW500 do not run. Set `cache_release`
+  and no base game, so CW113, CW222, CW292 and CW500 do not run. Set `cache_release`
   or the variable `HOI4_CACHE_RELEASE` to turn them on, as described in
   [Check a mod against the base game](docs/base-game-cache.md). The mod's
   `cwtools.toml` is ignored.
@@ -35,10 +35,12 @@ and choose it in this order:
 
 1. `cli_version`, to test a release for one run.
 2. The Actions repository variable `CWTOOLS_CLI_VERSION`, for long-term use.
-3. The default in the workflow file, `v4.2.0`.
+3. The default in the workflow file, `v4.2.1`.
 
 The release must include `SHA256SUMS` and the Linux CLI archive. Older releases
-such as `v4.0.19` have only the VSIX and will not work. Download and checksum
+such as `v4.0.19` have only the VSIX and will not work. Use v4.2.1 or later for
+HOI4: older versions misread the current rules and report idea pictures wrongly
+when a base game cache is used. Download and checksum
 failures stop the job.
 
 ## Use in your mod
@@ -56,7 +58,7 @@ rules, call the action directly:
   id: scan
   uses: MillenniumDawn/cwtools-action@00803493e93c9a853e79e15bb28d46b07cad80af
   with:
-    cli-version: v4.2.0
+    cli-version: v4.2.1
     modPath: mod
     rules-path: rules/Config
     fail-on: error
