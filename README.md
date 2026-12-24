@@ -22,8 +22,10 @@ Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
   failed. The artifact expires after 14 days.
 - This scan uses the HOI4 rules that the VS Code extension currently uses, read
   from [`rules-pins-v2.json`](https://github.com/MillenniumDawn/cwtools-vscode/blob/main/rules-pins-v2.json),
-  and no base game. CW113, CW222 and CW500
-  do not run without base-game data. The mod's `cwtools.toml` is ignored.
+  and no base game, so CW113, CW222, CW292 and CW500 do not run. Set `cache_release`
+  or the variable `HOI4_CACHE_RELEASE` to turn them on, as described in
+  [Check a mod against the base game](docs/base-game-cache.md). The mod's
+  `cwtools.toml` is ignored.
 
 ## Choose the CLI version
 
@@ -33,10 +35,12 @@ and choose it in this order:
 
 1. `cli_version`, to test a release for one run.
 2. The Actions repository variable `CWTOOLS_CLI_VERSION`, for long-term use.
-3. The default in the workflow file, `v4.2.0`.
+3. The default in the workflow file, `v4.2.1`.
 
 The release must include `SHA256SUMS` and the Linux CLI archive. Older releases
-such as `v4.0.19` have only the VSIX and will not work. Download and checksum
+such as `v4.0.19` have only the VSIX and will not work. Use v4.2.1 or later for
+HOI4: older versions misread the current rules and report idea pictures wrongly
+when a base game cache is used. Download and checksum
 failures stop the job.
 
 ## Use in your mod
@@ -54,7 +58,7 @@ rules, call the action directly:
   id: scan
   uses: MillenniumDawn/cwtools-action@00803493e93c9a853e79e15bb28d46b07cad80af
   with:
-    cli-version: v4.2.0
+    cli-version: v4.2.1
     modPath: mod
     rules-path: rules/Config
     fail-on: error
@@ -72,6 +76,7 @@ Set `rules-path` and exactly one of `cli-path` or `cli-version`.
 | `game` | Defaults to `hoi4`. The CLI also accepts `stellaris`, `eu4`, `eu5`, `ck2`, `ck3`, `vic2`, `vic3`, `ir` and `custom`. Coverage varies by game. |
 | `modPath` | Mod directory inside the workspace. Defaults to the workspace root. |
 | `fail-on` | `none` (default), `error`, `warning`, `info` or `hint`. Changes the exit status, not the report. Errors in the rules fail at every setting. |
+| `vanilla-cache` | Base game cache (`.cwv`), so the checks that need the base game run. The action fails if the CLI cannot use it. See [how to make one](docs/base-game-cache.md). |
 | `since` | Report only files changed since the merge base with this Git ref. Omit for a full scan. Fetch the relevant history first, for example with `fetch-depth: 0`. |
 | `locLanguages` | Space-separated languages such as `english french`. Defaults to all available languages. |
 | `config` | Explicit, trusted `cwtools.toml`. Without it the action passes an empty config to prevent automatic discovery. |
@@ -100,7 +105,7 @@ This fork is not a drop-in replacement for `cwtools/cwtools-action@v1.1.0`.
   `ignore-dirs` or `ignore-codes` in an explicit config. These filters apply
   before the severity check, not per annotation level.
 - The old `cache` archives and `vanillaMode` are not supported. For base-game
-  lookups use `vanilla` or a Rust `vanilla-cache` in the config.
+  lookups use `vanilla-cache` with a file from the Rust CLI.
 - Remove the Checks API token. Annotations belong to the workflow step. Use the
   `report` output instead of a fixed `output.json` in the checkout.
 
@@ -108,7 +113,8 @@ This fork is not a drop-in replacement for `cwtools/cwtools-action@v1.1.0`.
 
 Run `python3 -m unittest discover -s tests -v` with Python 3.11 or newer for the
 offline suite. CI also checks Ruff formatting and lint, runs actionlint and
-validates a small Stellaris fixture with a released CLI. It does not scan
+validates two small fixtures with a released CLI, one of them with a base game
+cache. It does not scan
 Millennium Dawn on a push or pull request.
 
 ## Credits

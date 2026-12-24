@@ -13,6 +13,10 @@ name: Validate Millennium Dawn
         description: Override the default CLI with an exact release tag
         type: string
         required: false
+      cache_release:
+        description: Release of this repository that holds base-game.cwv
+        type: string
+        required: false
       fail_on:
         description: Fail on findings at or above this severity
         type: choice
@@ -27,7 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.0' }}
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.1' }}
+      CACHE_RELEASE: ${{ inputs.cache_release || vars.HOI4_CACHE_RELEASE }}
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -59,6 +64,11 @@ jobs:
           path: mod
           persist-credentials: false
           show-progress: false
+      - name: Download the base game cache
+        if: ${{ env.CACHE_RELEASE != '' }}
+        run: >-
+          curl -fsSL --retry 2 -o base-game.cwv
+          "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$CACHE_RELEASE/base-game.cwv"
       - name: Validate the full mod
         id: scan
         uses: ./
@@ -66,6 +76,7 @@ jobs:
           cli-version: ${{ env.CLI_TAG }}
           modPath: mod
           rules-path: rules/Config
+          vanilla-cache: ${{ env.CACHE_RELEASE && 'base-game.cwv' }}
           fail-on: ${{ inputs.fail_on }}
       - name: Record scan inputs
         if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
@@ -76,11 +87,12 @@ jobs:
           GATE: ${{ inputs.fail_on }}
         run: |
           {
-            echo '## Millennium Dawn (mod only, no base game)'
+            echo '## Millennium Dawn'
             echo
             echo "* Mod: $MOD"
             echo "* Rules: $RULES"
             echo "* Engine: $ENGINE"
+            echo "* Base game: ${CACHE_RELEASE:-none}"
             echo "* Fail on: $GATE"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the detailed report even on gate failure

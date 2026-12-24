@@ -1,0 +1,4 @@
+smoke_ref = {
+    uses = base_game_thing
+    uses = missing_thing
+}

@@ -38,7 +38,7 @@ jobs:
         id: scan
         uses: ./
         with:
-          cli-version: v4.2.0
+          cli-version: v4.2.1
           game: stellaris
           modPath: tests/fixtures/mod
           rules-path: tests/fixtures/rules
@@ -51,3 +51,50 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
+
+  base-game-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLI: v4.2.1
+      FIXTURE: tests/fixtures/base-game
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Make a cache as the guide says, then fit a copy to the mod
+        run: |
+          curl -fsSL --retry 2 "https://github.com/MillenniumDawn/cwtools-vscode/releases/download/$CLI/cwtools-linux-x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" cwtools
+          cli="$RUNNER_TEMP/cwtools"
+          "$cli" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" \
+            --rules "$FIXTURE/rules" --output unfitted.cwv
+          cp unfitted.cwv base-game.cwv
+          "$cli" validate --game hoi4 --directory "$FIXTURE/mod" \
+            --rules "$FIXTURE/rules" --vanilla "$FIXTURE/game" \
+            --vanilla-cache base-game.cwv --fail-on none
+      - name: Validate with the cache
+        id: fitted
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          modPath: ${{ env.FIXTURE }}/mod
+          rules-path: ${{ env.FIXTURE }}/rules
+          vanilla-cache: base-game.cwv
+      - name: Validate with a cache that does not fit the mod
+        id: unfitted
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          modPath: ${{ env.FIXTURE }}/mod
+          rules-path: ${{ env.FIXTURE }}/rules
+          vanilla-cache: unfitted.cwv
+      - name: Check that only the missing name is reported and the wrong cache fails
+        env:
+          REPORT: ${{ steps.fitted.outputs.report }}
+          UNFITTED: ${{ steps.unfitted.outcome }}
+        run: |
+          jq -e '[.diagnostics[] | [.code, .startLine]] == [["CW500", 3]]' "$REPORT"
+          test "$UNFITTED" = failure
