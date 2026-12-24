@@ -13,7 +13,7 @@ used here.
 
 | Change | What happens with the old file |
 | --- | --- |
-| New CWTools CLI version | It may be refused, because the format changes between releases. The run fails and says so. |
+| New CWTools CLI version | It is refused if the cache format changed. The run fails and says so. A file made with v4.2.0 does not work with any later release, so make a new one when you update. |
 | `replace_path` added to or removed from the mod's `descriptor.mod` | It is refused. The run fails and says so. |
 | Game patch | It is still used, and new base game names are reported as missing. **Nothing warns you.** |
 | New rules | It is still used, and some names may be missing. Versions after v4.2.0 show a warning. |
