@@ -42,19 +42,20 @@ class ActionTests(unittest.TestCase):
                 GAME="hoi4",
                 FAIL_ON="none",
                 CONFIG_PATH="",
+                VANILLA_CACHE="",
                 SINCE="",
                 LOC_LANGUAGES="",
             )
         )
 
-    def simulate(self, status, report):
+    def simulate(self, status, report, log=""):
         def cli(args, **kwargs):
             path = Path(args[args.index("--output-file") + 1])
             self.assertFalse(path.is_relative_to(self.workspace))
             self.assertFalse(path.exists())
             if report is not None:
                 path.write_text(json.dumps(report))
-            return subprocess.CompletedProcess(args, status)
+            return subprocess.CompletedProcess(args, status, stdout=log)
 
         with patch("validate.subprocess.run", side_effect=cli) as run:
             self.assertEqual(validate.main(), status)
@@ -169,6 +170,36 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(
             args[args.index("--config") + 1],
             str(self.workspace / "policy/cwtools.toml"),
+        )
+
+    def test_vanilla_cache_is_passed_and_must_exist(self):
+        os.environ["VANILLA_CACHE"] = "base.cwv"
+        with self.assertRaises(FileNotFoundError):
+            validate.main()
+        cache = self.workspace / "base.cwv"
+        cache.touch()
+        args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
+        self.assertEqual(args[args.index("--vanilla-cache") + 1], str(cache.resolve()))
+
+    def test_ignored_vanilla_cache_fails_with_the_reason(self):
+        os.environ["VANILLA_CACHE"] = "base.cwv"
+        (self.workspace / "base.cwv").touch()
+        log = (
+            "  warn: could not load vanilla cache base.cwv: version 19 unsupported\n"
+            "  note: no base-game data loaded, so CW113 report nothing\n"
+        )
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        with self.assertRaisesRegex(ValueError, "not used: .*version 19 unsupported"):
+            self.simulate(0, report, log)
+        self.assertFalse(self.output.exists())
+
+    def test_outdated_vanilla_cache_is_used_with_a_warning(self):
+        os.environ["VANILLA_CACHE"] = "base.cwv"
+        (self.workspace / "base.cwv").touch()
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        self.simulate(0, report, "warn: vanilla cache base.cwv has other rules\n")
+        self.assertIn(
+            "::warning::vanilla cache base.cwv has other rules", self.log.getvalue()
         )
 
     def test_symlink_outside_workspace_is_not_a_mod(self):

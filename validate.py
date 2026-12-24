@@ -96,6 +96,10 @@ def command(directory: Path, report: Path) -> list[str]:
         "--output-file",
         str(report),
     ]
+    if cache := os.environ["VANILLA_CACHE"]:
+        # The CLI only warns about a file that is not there, and then skips the checks.
+        cache_file = (workspace / cache).resolve(strict=True)
+        args.extend(["--vanilla-cache", str(cache_file)])
     if since := os.environ["SINCE"]:
         args.extend(["--since", since])
     for language in os.environ["LOC_LANGUAGES"].split():
@@ -174,6 +178,20 @@ def publish(groups: dict[str, list[dict]], report: Path) -> None:
     )
 
 
+def check_vanilla_cache(log: str) -> None:
+    """Fail if the CLI ignored the cache: it only warns and drops the checks."""
+    warnings = [
+        line.strip().removeprefix("warn: ")
+        for line in log.splitlines()
+        if line.strip().startswith("warn: ") and "vanilla cache" in line
+    ]
+    if "no base-game data loaded" in log:
+        reason = warnings[0] if warnings else "no base-game data loaded"
+        raise ValueError(f"The base game cache was not used: {reason}")
+    for warning in warnings:
+        print(f"::warning::{escape(warning)}")
+
+
 def main() -> int:
     directory = Path(tempfile.mkdtemp(prefix="cwtools-", dir=os.environ["RUNNER_TEMP"]))
     report = directory / "report.json"
@@ -185,13 +203,19 @@ def main() -> int:
         result = subprocess.run(
             args,
             env={**os.environ, "XDG_CACHE_HOME": str(directory / "cache")},
+            stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
+        print(result.stdout, end="")
     finally:
         print(f"\n::{token}::", flush=True)
     if result.returncode not in (0, 1):
         return result.returncode
+    if os.environ["VANILLA_CACHE"]:
+        check_vanilla_cache(result.stdout)
     groups = diagnostics(report)
     publish(groups, report)
     # The CLI keeps going with the rules it could load, so "fail-on: none" would

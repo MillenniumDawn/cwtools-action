@@ -27,6 +27,9 @@ inputs:
     description: 'Severity gate: none, error, warning, info or hint.'
     default: none
     required: false
+  vanilla-cache:
+    description: Base game cache (.cwv) relative to the workspace. See docs/base-game-cache.md.
+    required: false
   since:
     description: Limit reported findings to changes since this Git ref.
     required: false
@@ -64,6 +67,7 @@ runs:
         MOD_PATH: ${{ inputs.modPath }}
         RULES_PATH: ${{ inputs.rules-path }}
         FAIL_ON: ${{ inputs.fail-on }}
+        VANILLA_CACHE: ${{ inputs.vanilla-cache }}
         SINCE: ${{ inputs.since }}
         LOC_LANGUAGES: ${{ inputs.locLanguages }}
         CONFIG_PATH: ${{ inputs.config }}
