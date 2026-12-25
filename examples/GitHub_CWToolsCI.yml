@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.0' }}
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.1' }}
     steps:
       - name: Find the HOI4 rules that the extension uses
         id: pin
@@ -32,16 +32,14 @@ jobs:
             | jq -er '.pins.hoi4 | select(test("^[0-9a-f]{40}$"))')
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Check out HOI4 rules
-        # v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: MillenniumDawn/cwtools-hoi4-config
           ref: ${{ steps.pin.outputs.commit }}
           path: rules
           persist-credentials: false
       - name: Check out your mod
-        # v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: mod
           persist-credentials: false
@@ -56,8 +54,7 @@ jobs:
           fail-on: ${{ inputs.fail_on }}
       - name: Upload the detailed JSON
         if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
-        # v7.0.2
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: cwtools-report
           path: ${{ steps.scan.outputs.report }}
