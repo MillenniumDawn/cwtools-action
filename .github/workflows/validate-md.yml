@@ -34,8 +34,7 @@ jobs:
       CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.1' }}
       CACHE_RELEASE: ${{ inputs.cache_release || vars.HOI4_CACHE_RELEASE }}
     steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Find the HOI4 rules that the extension uses
@@ -47,8 +46,7 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Check out HOI4 rules
         id: rules
-        # v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: MillenniumDawn/cwtools-hoi4-config
           ref: ${{ steps.pin.outputs.commit }}
@@ -56,8 +54,7 @@ jobs:
           persist-credentials: false
       - name: Check out Millennium Dawn
         id: mod
-        # v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: MillenniumDawn/Millennium-Dawn
           ref: ${{ inputs.mod_ref }}
@@ -97,8 +94,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the detailed report even on gate failure
         if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
-        # v7.0.2
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: cwtools-md-report
           path: ${{ steps.scan.outputs.report }}
