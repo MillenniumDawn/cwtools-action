@@ -10,9 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      CLI: v4.2.1
+      FIXTURE: tests/fixtures/base-game
     steps:
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -23,22 +26,14 @@ jobs:
       - run: pipx run --spec ruff==0.16.0 ruff format --check .
       - name: Lint workflows
         run: >-
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           .github/workflows/*.yml examples/GitHub_CWToolsCI.yml
-
-  smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - name: Validate a Stellaris fixture with a released CLI
         id: scan
         uses: ./
         with:
-          cli-version: v4.2.1
+          cli-version: ${{ env.CLI }}
           game: stellaris
           modPath: tests/fixtures/mod
           rules-path: tests/fixtures/rules
@@ -51,18 +46,6 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
-
-  base-game-cache:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      CLI: v4.2.1
-      FIXTURE: tests/fixtures/base-game
-    steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - name: Make a cache as the guide says, then fit a copy to the mod
         run: |
           curl -fsSL --retry 2 "https://github.com/MillenniumDawn/cwtools-vscode/releases/download/$CLI/cwtools-linux-x64.tar.gz" \
