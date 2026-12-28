@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLI: v4.2.1
+      CLI: v4.2.2
       FIXTURE: tests/fixtures/base-game
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -v
@@ -45,22 +45,31 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
-      - name: Make a cache as the guide says, then fit a copy to the mod
+      - name: Download and verify the CLI for the cache tests
+        shell: python
+        env:
+          CLI_VERSION: ${{ env.CLI }}
+          CLI_PATH: ''
         run: |
-          curl -fsSL --retry 2 "https://github.com/MillenniumDawn/cwtools-vscode/releases/download/$CLI/cwtools-linux-x64.tar.gz" \
-            | tar -xz -C "$RUNNER_TEMP" cwtools
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, os.environ["GITHUB_WORKSPACE"])
+          from validate import executable
+          executable(Path(os.environ["RUNNER_TEMP"]))
+      - name: Make caches with and without the mod's replace_path rules
+        run: |
           cli="$RUNNER_TEMP/cwtools"
           "$cli" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" \
             --rules "$FIXTURE/rules" --output unfitted.cwv
-          cp unfitted.cwv base-game.cwv
-          "$cli" validate --game hoi4 --directory "$FIXTURE/mod" \
-            --rules "$FIXTURE/rules" --vanilla "$FIXTURE/game" \
-            --vanilla-cache base-game.cwv --fail-on none
+          "$cli" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" \
+            --rules "$FIXTURE/rules" --directory "$FIXTURE/mod" \
+            --output base-game.cwv
       - name: Validate with the cache
         id: fitted
         uses: ./
         with:
-          cli-version: ${{ env.CLI }}
+          cli-path: ${{ runner.temp }}/cwtools
           modPath: ${{ env.FIXTURE }}/mod
           rules-path: ${{ env.FIXTURE }}/rules
           vanilla-cache: base-game.cwv
@@ -69,14 +78,15 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          cli-version: ${{ env.CLI }}
+          cli-path: ${{ runner.temp }}/cwtools
           modPath: ${{ env.FIXTURE }}/mod
           rules-path: ${{ env.FIXTURE }}/rules
           vanilla-cache: unfitted.cwv
-      - name: Check that only the missing name is reported and the wrong cache fails
+      - name: Check the missing name and rejected cache
         env:
           REPORT: ${{ steps.fitted.outputs.report }}
           UNFITTED: ${{ steps.unfitted.outcome }}
         run: |
-          jq -e '[.diagnostics[] | [.code, .startLine]] == [["CW500", 3]]' "$REPORT"
+          jq -e '[.diagnostics[] | [.code, .startLine]] == [["CW500", 3]]' \
+            "$REPORT"
           test "$UNFITTED" = failure

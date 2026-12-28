@@ -26,8 +26,8 @@ mod's `replace_path` lines hide.
 You need the game installed and up to date, a checkout of the mod, a checkout of
 the rules, and the CLI from the
 [cwtools-vscode release](https://github.com/MillenniumDawn/cwtools-vscode/releases)
-that your workflow uses. Any system works: the file is the same format on all of
-them. Use the rules commit under `hoi4` in
+that your workflow uses. The commands below use v4.2.2 or later. Use the rules
+commit under `hoi4` in
 [`rules-pins-v2.json`](https://github.com/MillenniumDawn/cwtools-vscode/blob/main/rules-pins-v2.json).
 
 In PowerShell, from the folder that holds `cwtools.exe`:
@@ -37,15 +37,6 @@ $game  = "C:\Program Files (x86)\Steam\steamapps\common\Hearts of Iron IV"
 $mod   = "C:\Millennium-Dawn"
 $rules = "C:\cwtools-hoi4-config\Config"
 
-.\cwtools.exe cache-vanilla --game hoi4 --vanilla $game --rules $rules --output base-game.cwv
-.\cwtools.exe validate --game hoi4 --directory $mod --rules $rules --vanilla $game --vanilla-cache base-game.cwv --fail-on none
-```
-
-The second command fits the file to the mod. It must print `Rebuilt vanilla
-cache` if the mod has `replace_path` lines. v4.2.2 and later can do both in
-one step:
-
-```powershell
 .\cwtools.exe cache-vanilla --game hoi4 --vanilla $game --rules $rules --directory $mod --output base-game.cwv
 ```
 
@@ -64,9 +55,9 @@ Name the release after the game and CLI versions, so that an old workflow run
 still finds the file it was made for:
 
 ```bash
-gh release create hoi4-1.20.2-cli-4.2.1 base-game.cwv \
+gh release create hoi4-1.20.2-cli-4.2.2 base-game.cwv \
   --repo OWNER/REPO --prerelease \
-  --title "Base game cache: HOI4 1.20.2, CLI v4.2.1" \
+  --title "Base game cache: HOI4 1.20.2, CLI v4.2.2" \
   --notes "Used by the validation workflow. Not a mod release."
 ```
 
@@ -92,19 +83,19 @@ In **your own workflow**, download the file and pass it on:
 - name: Download the base game cache
   run: >-
     curl -fsSL --retry 2 -o base-game.cwv
-    https://github.com/OWNER/REPO/releases/download/hoi4-1.20.2-cli-4.2.1/base-game.cwv
+    https://github.com/OWNER/REPO/releases/download/hoi4-1.20.2-cli-4.2.2/base-game.cwv
 - name: Validate
-  uses: MillenniumDawn/cwtools-action@<commit>
+  uses: MillenniumDawn/cwtools-action@0036ceb7600178b49c7ec515275c1729b42eb471
   with:
-    cli-version: v4.2.1
+    cli-version: v4.2.2
     modPath: mod
     rules-path: rules/Config
     vanilla-cache: base-game.cwv
 ```
 
-If the cache cannot be used, the action fails at every `fail-on` setting instead
-of passing with the checks turned off. A `vanilla-cache` set only in a
-`cwtools.toml` does not get this check.
+If the CLI skips the cache or falls back to a live game installation, the action
+fails at every `fail-on` setting. A `vanilla-cache` set only in a `cwtools.toml`
+does not get this check.
 
 ## Why a release and not the GitHub Actions cache
 

@@ -16,6 +16,10 @@ import validate
 
 
 class ActionTests(unittest.TestCase):
+    cache_loaded = (
+        "  Loaded 1 base-game instances, 0 loc languages, 1 files from cache base.cwv\n"
+    )
+
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.workspace = root / "checkout"
@@ -178,7 +182,8 @@ class ActionTests(unittest.TestCase):
             validate.main()
         cache = self.workspace / "base.cwv"
         cache.touch()
-        args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        args = self.simulate(0, report, self.cache_loaded)
         self.assertEqual(args[args.index("--vanilla-cache") + 1], str(cache.resolve()))
 
     def test_ignored_vanilla_cache_fails_with_the_reason(self):
@@ -193,14 +198,31 @@ class ActionTests(unittest.TestCase):
             self.simulate(0, report, log)
         self.assertFalse(self.output.exists())
 
+    def test_vanilla_cache_must_be_used_even_with_a_live_game(self):
+        os.environ.update(VANILLA_CACHE="base.cwv", CONFIG_PATH="cwtools.toml")
+        (self.workspace / "base.cwv").touch()
+        (self.workspace / "cwtools.toml").write_text('vanilla = "game"')
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        for log in (
+            (
+                f"{self.cache_loaded}warn: vanilla cache base.cwv does not carry "
+                "this mod's replace_path view; using a live base-game index for this run\n"
+            ),
+            "warn: could not load vanilla cache base.cwv: bad format\n",
+            self.cache_loaded + "  note: no base-game data loaded\n",
+            "",
+        ):
+            with self.subTest(log=log), self.assertRaisesRegex(ValueError, "not used"):
+                self.simulate(0, report, log)
+            self.assertFalse(self.output.exists())
+
     def test_outdated_vanilla_cache_is_used_with_a_warning(self):
         os.environ["VANILLA_CACHE"] = "base.cwv"
         (self.workspace / "base.cwv").touch()
         report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
-        self.simulate(0, report, "warn: vanilla cache base.cwv has other rules\n")
-        self.assertIn(
-            "::warning::vanilla cache base.cwv has other rules", self.log.getvalue()
-        )
+        warning = "vanilla cache base.cwv was built with other rules"
+        self.simulate(0, report, self.cache_loaded + f"warn: {warning}\n")
+        self.assertIn(f"::warning::{warning}", self.log.getvalue())
 
     def test_symlink_outside_workspace_is_not_a_mod(self):
         (self.workspace / "outside").symlink_to(self.workspace.parent)
