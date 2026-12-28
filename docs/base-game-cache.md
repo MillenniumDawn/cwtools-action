@@ -85,7 +85,7 @@ In **your own workflow**, download the file and pass it on:
     curl -fsSL --retry 2 -o base-game.cwv
     https://github.com/OWNER/REPO/releases/download/hoi4-1.20.2-cli-4.2.2/base-game.cwv
 - name: Validate
-  uses: MillenniumDawn/cwtools-action@<commit>
+  uses: MillenniumDawn/cwtools-action@0036ceb7600178b49c7ec515275c1729b42eb471
   with:
     cli-version: v4.2.2
     modPath: mod
