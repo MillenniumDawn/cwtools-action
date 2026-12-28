@@ -1,0 +1,14 @@
+types = {
+    type[thing] = {
+        path = "game/common/things"
+    }
+    type[ref] = {
+        path = "game/common/refs"
+    }
+}
+thing = {
+}
+ref = {
+    ## cardinality = 0..inf
+    uses = <thing>
+}
