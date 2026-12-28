@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.1' }}
+      CLI_TAG: ${{ inputs.cli_version || vars.CWTOOLS_CLI_VERSION || 'v4.2.2' }}
     steps:
       - name: Find the HOI4 rules that the extension uses
         id: pin
@@ -47,7 +47,8 @@ jobs:
           persist-credentials: false
       - name: Validate
         id: scan
-        uses: MillenniumDawn/cwtools-action@00803493e93c9a853e79e15bb28d46b07cad80af
+        uses: >-
+          MillenniumDawn/cwtools-action@00803493e93c9a853e79e15bb28d46b07cad80af
         with:
           cli-version: ${{ env.CLI_TAG }}
           game: hoi4

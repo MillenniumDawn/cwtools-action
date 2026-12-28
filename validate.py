@@ -179,14 +179,19 @@ def publish(groups: dict[str, list[dict]], report: Path) -> None:
 
 
 def check_vanilla_cache(log: str) -> None:
-    """Fail if the CLI ignored the cache: it only warns and drops the checks."""
+    """Reject a skipped cache even when a live game supplies the missing data."""
     warnings = [
         line.strip().removeprefix("warn: ")
         for line in log.splitlines()
         if line.strip().startswith("warn: ") and "vanilla cache" in line
     ]
-    if "no base-game data loaded" in log:
-        reason = warnings[0] if warnings else "no base-game data loaded"
+    # The CLI logs the load before checking the mod's replace_path rules.
+    if (
+        not re.search(r"(?m)^ *Loaded \d+ base-game instances.* from cache ", log)
+        or "no base-game data loaded" in log
+        or any("using a live base-game index" in warning for warning in warnings)
+    ):
+        reason = warnings[0] if warnings else "CLI did not confirm cache use"
         raise ValueError(f"The base game cache was not used: {reason}")
     for warning in warnings:
         print(f"::warning::{escape(warning)}")
