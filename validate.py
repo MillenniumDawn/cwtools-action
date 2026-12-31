@@ -186,13 +186,18 @@ def check_vanilla_cache(log: str) -> None:
         if line.strip().startswith("warn: ") and "vanilla cache" in line
     ]
     # The CLI logs the load before checking the mod's replace_path rules.
+    loaded = re.search(r"(?m)^ *Loaded (\d+) base-game instances.* from cache ", log)
     if (
-        not re.search(r"(?m)^ *Loaded \d+ base-game instances.* from cache ", log)
+        not loaded
         or "no base-game data loaded" in log
         or any("using a live base-game index" in warning for warning in warnings)
     ):
         reason = warnings[0] if warnings else "CLI did not confirm cache use"
         raise ValueError(f"The base game cache was not used: {reason}")
+    if loaded[1] == "0":
+        raise ValueError(
+            "The base game cache is empty. Make it again from the folder of the game"
+        )
     for warning in warnings:
         print(f"::warning::{escape(warning)}")
 
