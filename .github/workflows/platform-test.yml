@@ -187,8 +187,8 @@ jobs:
       - name: Prepare the inputs
         run: |
           mkdir own && cp -r tests/fixtures/mod own && git init -q own
-          cp -r tests/fixtures/rules "broken-rules"
-          echo 'broken = {' >> "broken-rules/smoke.cwt"
+          cp -r tests/fixtures/rules "$RUNNER_TEMP/broken-rules"
+          echo 'broken = {' >> "$RUNNER_TEMP/broken-rules/smoke.cwt"
           mkdir empty-game
           "$CLI_FILE" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" --rules "$FIXTURE/rules" --output unfitted.cwv
           "$CLI_FILE" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" --rules "$FIXTURE/rules" --directory "$FIXTURE/mod" --output fitted.cwv
@@ -222,7 +222,7 @@ jobs:
           cli-path: ${{ env.LOCAL }}
           game: stellaris
           modPath: tests/fixtures/mod
-          rules-path: broken-rules
+          rules-path: ../../_temp/broken-rules
           since: HEAD
       - name: Mod in its own repository
         id: own
@@ -286,6 +286,29 @@ jobs:
         env:
           STEPS: ${{ toJSON(steps) }}
         run: python3 .github/platform/check.py
+
+  unit:
+    name: Unit tests of ${{ matrix.ref }} (${{ matrix.os }})
+    if: ${{ contains(github.event.head_commit.message, '[unit]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        ref: [main, chore/other-platforms]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          path: branch
+          persist-credentials: false
+      - working-directory: branch
+        shell: bash
+        run: python3 ../.github/platform/unit.py
 
   alpine:
     name: Alpine
