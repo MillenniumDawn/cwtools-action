@@ -107,6 +107,20 @@ def command(directory: Path, report: Path) -> list[str]:
     return args
 
 
+def checkout(mod: Path) -> Path:
+    """Return the root of the repository that holds the mod.
+
+    GitHub matches the path of a finding to a pull request from there.
+    """
+    workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+    return next(
+        folder
+        for folder in (mod, *mod.parents)
+        # A submodule has a .git file and belongs to the repository around it.
+        if folder == workspace or (folder / ".git").is_dir()
+    )
+
+
 def escape(value: str) -> str:
     return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
@@ -201,13 +215,19 @@ def main() -> int:
     directory = Path(tempfile.mkdtemp(prefix="cwtools-", dir=os.environ["RUNNER_TEMP"]))
     report = directory / "report.json"
     args = command(directory, report)
+    root = checkout(Path(args[args.index("--directory") + 1]))
     # CLI logs can contain untrusted mod text, including workflow commands.
     token = secrets.token_hex(24)
     print(f"::stop-commands::{token}", flush=True)
     try:
         result = subprocess.run(
             args,
-            env={**os.environ, "XDG_CACHE_HOME": str(directory / "cache")},
+            env={
+                **os.environ,
+                # The CLI writes the paths of findings relative to this folder.
+                "GITHUB_WORKSPACE": str(root),
+                "XDG_CACHE_HOME": str(directory / "cache"),
+            },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             encoding="utf-8",

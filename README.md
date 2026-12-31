@@ -94,6 +94,10 @@ Use `steps.scan.outputs.report` in a later step to upload it. The example checks
 for a report even on failure. Incomplete scans do not publish a report output.
 A scan with broken rules does, so you can see which rules file is wrong.
 
+Paths in the annotations and the report start at the root of the repository that
+holds the mod, so they match a pull request wherever the workflow checks the mod
+out. Files outside that repository, such as the rules, have absolute paths.
+
 ### Migrating from the original action
 
 This fork is not a drop-in replacement for `cwtools/cwtools-action@v1.1.0`.
