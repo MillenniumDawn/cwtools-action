@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLI: v4.2.2
+      CLI: v4.2.3
       FIXTURE: tests/fixtures/base-game
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
@@ -28,6 +28,23 @@ jobs:
           docker run --rm --volume "$PWD:/repo:ro" --workdir /repo
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           .github/workflows/*.yml examples/GitHub_CWToolsCI.yml
+      - name: Put a copy of the Stellaris fixture into its own repository
+        run: |
+          mkdir own
+          cp -r tests/fixtures/mod own
+          git init -q own
+      - name: Validate the copy
+        id: own
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          game: stellaris
+          modPath: own/mod
+          rules-path: tests/fixtures/rules
+      - name: Check that its paths start at the root of that repository
+        env:
+          REPORT: ${{ steps.own.outputs.report }}
+        run: jq -e '.diagnostics[0].file == "mod/events/smoke.txt"' "$REPORT"
       - name: Validate a Stellaris fixture with a released CLI
         id: scan
         uses: ./
@@ -45,6 +62,20 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
+      - name: Validate with the game and gate from a config
+        id: gated
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+          config: tests/fixtures/gate.toml
+      - name: Check that the gate in the config fails the run
+        env:
+          OUTCOME: ${{ steps.gated.outcome }}
+          COUNT: ${{ steps.gated.outputs.reported }}
+        run: test "$OUTCOME/$COUNT" = failure/1
       - name: Download and verify the CLI for the cache tests
         shell: python
         env:
@@ -57,6 +88,25 @@ jobs:
           sys.path.insert(0, os.environ["GITHUB_WORKSPACE"])
           from validate import executable
           executable(Path(os.environ["RUNNER_TEMP"]))
+      - name: Break a copy of the rules
+        run: |
+          cp -r tests/fixtures/rules "$RUNNER_TEMP/broken-rules"
+          echo 'broken = {' >> "$RUNNER_TEMP/broken-rules/smoke.cwt"
+      - name: Validate changed files only, with the broken rules
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-path: ${{ runner.temp }}/cwtools
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: ${{ runner.temp }}/broken-rules
+          since: HEAD
+      - name: Check that broken rules fail when the report leaves them out
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+          COUNT: ${{ steps.broken.outputs.reported }}
+        run: test "$OUTCOME/$COUNT" = failure/0
       - name: Make caches with and without the mod's replace_path rules
         run: |
           cli="$RUNNER_TEMP/cwtools"

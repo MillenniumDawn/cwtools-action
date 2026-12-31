@@ -27,6 +27,7 @@ class ActionTests(unittest.TestCase):
         self.mod.mkdir(parents=True)
         self.rules = self.workspace / "rules" / "Config"
         self.rules.mkdir(parents=True)
+        self.repository = self.workspace
         self.summary = root / "summary"
         self.output = root / "output"
         self.log = self.enterContext(redirect_stdout(io.StringIO()))
@@ -43,8 +44,8 @@ class ActionTests(unittest.TestCase):
                 CLI_VERSION="",
                 MOD_PATH="my mod",
                 RULES_PATH="rules/Config",
-                GAME="hoi4",
-                FAIL_ON="none",
+                GAME="",
+                FAIL_ON="",
                 CONFIG_PATH="",
                 VANILLA_CACHE="",
                 SINCE="",
@@ -52,18 +53,26 @@ class ActionTests(unittest.TestCase):
             )
         )
 
-    def simulate(self, status, report, log=""):
+    def simulate(self, status, report, log="", rules=()):
         def cli(args, **kwargs):
+            if args[1:3] == ["rules", str(self.rules)]:
+                found = {"schemaVersion": 1, "reported": len(rules)}
+                found["diagnostics"] = list(rules)
+                kwargs["stdout"].write(json.dumps(found).encode())
+                return subprocess.CompletedProcess(args, int(bool(rules)))
             path = Path(args[args.index("--output-file") + 1])
             self.assertFalse(path.is_relative_to(self.workspace))
             self.assertFalse(path.exists())
+            self.assertEqual(
+                kwargs["env"]["GITHUB_WORKSPACE"], str(self.repository.resolve())
+            )
             if report is not None:
                 path.write_text(json.dumps(report))
             return subprocess.CompletedProcess(args, status, stdout=log)
 
         with patch("validate.subprocess.run", side_effect=cli) as run:
             self.assertEqual(validate.main(), status)
-        return run.call_args.args[0]
+        return run.call_args_list[0].args[0]
 
     def test_default_policy_ignores_mod_config_and_preserves_paths(self):
         (self.mod / "cwtools.toml").write_text("allow-empty = true")
@@ -128,7 +137,7 @@ class ActionTests(unittest.TestCase):
             "::error file=a%2C%3A%0A.txt,line=42,col=5::CW100: 100%25%0D%0A::error::oops",
             log,
         )
-        self.assertEqual(log.count("::warning file=mod/a.txt::"), 9)
+        self.assertEqual(log.count("::warning file=mod/a.txt::"), 8)
         self.assertNotIn("\n::error::oops", log)
 
     def test_broken_rules_fail_a_report_only_run_but_keep_the_report(self):
@@ -137,22 +146,52 @@ class ActionTests(unittest.TestCase):
             "code": "CW604",
             "file": "rules/Config/bad.cwt",
             "message": "unclosed clause",
+            "startLine": 7,
+            "startColumn": 1,
         }
-        report = {"schemaVersion": 1, "reported": 1, "diagnostics": [row]}
-        with self.assertRaisesRegex(ValueError, r"bad\.cwt: unclosed clause"):
-            self.simulate(0, report)
-        self.assertIn("errors=1\n", self.output.read_text())
+        other = dict(row, startLine=9, message="a\n::error::b")
+        # `since` and a config can leave the errors in the rules out of the report.
+        for count, rows in enumerate(([], [row])):
+            report = {"schemaVersion": 1, "reported": count, "diagnostics": rows}
+            with (
+                self.subTest(report=report),
+                self.assertRaisesRegex(ValueError, r"2\. First: .*bad\.cwt:7: uncl"),
+            ):
+                self.simulate(0, report, rules=[row, other])
+            self.assertIn(f"errors={count}\n", self.output.read_text())
+            self.assertIn(
+                "Error in the rules: rules/Config/bad.cwt:9: a%0A::error::b\n",
+                self.log.getvalue(),
+            )
+
+    def test_warnings_in_the_rules_do_not_fail_the_run(self):
+        row = {"severity": "Warning", "code": "CW603", "file": "a.cwt", "message": "x"}
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        self.simulate(0, report, rules=[row])
+        self.assertNotIn("Error", self.log.getvalue())
 
     def test_finding_without_a_code_is_annotated_with_its_message_only(self):
         row = {"severity": "Error", "code": "", "file": "a.txt", "message": "unclosed"}
         self.simulate(0, {"schemaVersion": 1, "reported": 1, "diagnostics": [row]})
         self.assertIn("::error file=a.txt::unclosed\n", self.log.getvalue())
 
-    def test_incomplete_scan_does_not_publish_partial_data(self):
-        for status in (2, 3, 4):
-            with self.subTest(status=status):
-                self.simulate(
-                    status, {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+    def test_incomplete_scan_gives_the_reason_and_no_partial_data(self):
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        for status, log, reason in (
+            (2, "Using config a.toml\nUnknown game: x.\n", "Unknown game: x."),
+            (2, "error: invalid value\n\nFor more, try '--help'.\n", "invalid value"),
+            (3, "error: a.txt\nWrote b\nerror: incomplete\n", "a.txt%0Aincomplete"),
+            (4, "  note: no base game\nerror: 0 types: r\n", "0 types: r"),
+            (101, "thread 'main' panicked at a.rs:1:\n100%\nnote: run\n", "100%25"),
+            (-9, "", ""),
+        ):
+            with self.subTest(status=status, log=log):
+                self.simulate(status, report, log)
+                self.assertTrue(
+                    self.log.getvalue().endswith(
+                        f"::\n::error::cwtools failed with exit code {status}: {reason}\n"
+                    ),
+                    self.log.getvalue(),
                 )
                 self.assertFalse(self.output.exists())
                 self.assertFalse(self.summary.exists())
@@ -168,13 +207,36 @@ class ActionTests(unittest.TestCase):
                 self.simulate(0, report)
             self.assertFalse(self.output.exists())
 
-    def test_explicit_config_is_resolved_from_workspace(self):
+    def test_explicit_config_is_resolved_from_workspace_and_must_exist(self):
         os.environ["CONFIG_PATH"] = "policy/cwtools.toml"
+        with self.assertRaises(FileNotFoundError):
+            validate.main()
+        config = self.workspace / "policy/cwtools.toml"
+        config.parent.mkdir()
+        config.touch()
         args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
-        self.assertEqual(
-            args[args.index("--config") + 1],
-            str(self.workspace / "policy/cwtools.toml"),
-        )
+        self.assertEqual(args[args.index("--config") + 1], str(config))
+
+    def test_config_wins_over_the_defaults_and_inputs_win_over_the_config(self):
+        os.environ["CONFIG_PATH"] = "cwtools.toml"
+        config = self.workspace / "cwtools.toml"
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+
+        config.write_text('\ufefffail-on = "error"\n  game="stellaris"\n')
+        args = self.simulate(1, report)
+        self.assertNotIn("--fail-on", args)
+        self.assertNotIn("--game", args)
+
+        os.environ.update(GAME="eu4", FAIL_ON="none")
+        args = self.simulate(0, report)
+        self.assertEqual(args[args.index("--fail-on") + 1], "none")
+        self.assertEqual(args[args.index("--game") + 1], "eu4")
+
+        os.environ.update(GAME="", FAIL_ON="")
+        config.write_text('# fail-on = "error"\nmin-severity = "info"\n')
+        args = self.simulate(0, report)
+        self.assertEqual(args[args.index("--fail-on") + 1], "none")
+        self.assertEqual(args[args.index("--game") + 1], "hoi4")
 
     def test_vanilla_cache_is_passed_and_must_exist(self):
         os.environ["VANILLA_CACHE"] = "base.cwv"
@@ -216,6 +278,14 @@ class ActionTests(unittest.TestCase):
                 self.simulate(0, report, log)
             self.assertFalse(self.output.exists())
 
+    def test_empty_vanilla_cache_fails_the_run(self):
+        os.environ["VANILLA_CACHE"] = "base.cwv"
+        (self.workspace / "base.cwv").touch()
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        with self.assertRaisesRegex(ValueError, "cache is empty"):
+            self.simulate(0, report, self.cache_loaded.replace("Loaded 1", "Loaded 0"))
+        self.assertFalse(self.output.exists())
+
     def test_outdated_vanilla_cache_is_used_with_a_warning(self):
         os.environ["VANILLA_CACHE"] = "base.cwv"
         (self.workspace / "base.cwv").touch()
@@ -223,6 +293,17 @@ class ActionTests(unittest.TestCase):
         warning = "vanilla cache base.cwv was built with other rules"
         self.simulate(0, report, self.cache_loaded + f"warn: {warning}\n")
         self.assertIn(f"::warning::{warning}", self.log.getvalue())
+
+    def test_paths_start_at_the_repository_that_holds_the_mod(self):
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        (self.mod / "submodule").mkdir()
+        (self.mod / "submodule/.git").touch()
+        (self.mod / ".git").mkdir()
+        self.repository = self.mod
+        for path in ("my mod", "my mod/submodule"):
+            with self.subTest(path=path):
+                os.environ["MOD_PATH"] = path
+                self.simulate(0, report)
 
     def test_symlink_outside_workspace_is_not_a_mod(self):
         (self.workspace / "outside").symlink_to(self.workspace.parent)
@@ -243,6 +324,14 @@ class ActionTests(unittest.TestCase):
             ):
                 os.environ.update(CLI_PATH=path, CLI_VERSION=version)
                 validate.executable(self.workspace)
+
+    def test_failed_download_names_the_file_and_the_reason(self):
+        curl = subprocess.CompletedProcess([], 22, b"", b"curl: (22) error: 404\n")
+        with (
+            patch("validate.subprocess.run", return_value=curl),
+            self.assertRaisesRegex(ValueError, r"^Cannot .* https://a/b: .* 404$"),
+        ):
+            validate.download("https://a/b")
 
     @patch("validate.download")
     def test_release_uses_only_the_matching_verified_executable(self, download):
