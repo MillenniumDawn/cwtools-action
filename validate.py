@@ -65,6 +65,18 @@ def executable(directory: Path) -> Path:
     return binary
 
 
+def setting(variable: str, key: str, default: str, config: Path) -> list[str]:
+    """Return an input as a flag, or nothing when only the config has the setting.
+
+    A flag wins over the config, so a default must not become one.
+    """
+    value = os.environ[variable]
+    text = config.read_text(encoding="utf-8-sig", errors="replace")
+    if not value and re.search(rf"(?m)^\s*{key}\s*=", text):
+        return []
+    return [f"--{key}", value or default]
+
+
 def command(directory: Path, report: Path) -> list[str]:
     workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
     mod = (workspace / os.environ["MOD_PATH"]).resolve()
@@ -73,24 +85,22 @@ def command(directory: Path, report: Path) -> list[str]:
     if not os.environ["RULES_PATH"]:
         raise ValueError("rules-path must point to a rules directory or .cwt file")
     rules = (workspace / os.environ["RULES_PATH"]).resolve(strict=True)
-    config = os.environ["CONFIG_PATH"]
-    if not config:
+    config = workspace / os.environ["CONFIG_PATH"]
+    if not os.environ["CONFIG_PATH"]:
         # Don't let the mod change the workflow's validation policy.
-        config = str(directory / "empty.toml")
-        Path(config).touch()
+        config = directory / "empty.toml"
+        config.touch()
     args = [
         str(executable(directory)),
         "validate",
-        "--game",
-        os.environ["GAME"],
+        *setting("GAME", "game", "hoi4", config),
         "--directory",
         str(mod),
         "--rules",
         str(rules),
         "--config",
-        str(workspace / config),
-        "--fail-on",
-        os.environ["FAIL_ON"],
+        str(config),
+        *setting("FAIL_ON", "fail-on", "none", config),
         "--report-type",
         "json-detailed",
         "--output-file",

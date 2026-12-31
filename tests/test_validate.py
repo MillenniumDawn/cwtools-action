@@ -43,8 +43,8 @@ class ActionTests(unittest.TestCase):
                 CLI_VERSION="",
                 MOD_PATH="my mod",
                 RULES_PATH="rules/Config",
-                GAME="hoi4",
-                FAIL_ON="none",
+                GAME="",
+                FAIL_ON="",
                 CONFIG_PATH="",
                 VANILLA_CACHE="",
                 SINCE="",
@@ -168,13 +168,36 @@ class ActionTests(unittest.TestCase):
                 self.simulate(0, report)
             self.assertFalse(self.output.exists())
 
-    def test_explicit_config_is_resolved_from_workspace(self):
+    def test_explicit_config_is_resolved_from_workspace_and_must_exist(self):
         os.environ["CONFIG_PATH"] = "policy/cwtools.toml"
+        with self.assertRaises(FileNotFoundError):
+            validate.main()
+        config = self.workspace / "policy/cwtools.toml"
+        config.parent.mkdir()
+        config.touch()
         args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
-        self.assertEqual(
-            args[args.index("--config") + 1],
-            str(self.workspace / "policy/cwtools.toml"),
-        )
+        self.assertEqual(args[args.index("--config") + 1], str(config))
+
+    def test_config_wins_over_the_defaults_and_inputs_win_over_the_config(self):
+        os.environ["CONFIG_PATH"] = "cwtools.toml"
+        config = self.workspace / "cwtools.toml"
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+
+        config.write_text('\ufefffail-on = "error"\n  game="stellaris"\n', "utf-8")
+        args = self.simulate(1, report)
+        self.assertNotIn("--fail-on", args)
+        self.assertNotIn("--game", args)
+
+        os.environ.update(GAME="eu4", FAIL_ON="none")
+        args = self.simulate(0, report)
+        self.assertEqual(args[args.index("--fail-on") + 1], "none")
+        self.assertEqual(args[args.index("--game") + 1], "eu4")
+
+        os.environ.update(GAME="", FAIL_ON="")
+        config.write_text('# fail-on = "error"\nmin-severity = "info"\n')
+        args = self.simulate(0, report)
+        self.assertEqual(args[args.index("--fail-on") + 1], "none")
+        self.assertEqual(args[args.index("--game") + 1], "hoi4")
 
     def test_vanilla_cache_is_passed_and_must_exist(self):
         os.environ["VANILLA_CACHE"] = "base.cwv"
