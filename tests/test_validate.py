@@ -216,6 +216,14 @@ class ActionTests(unittest.TestCase):
                 self.simulate(0, report, log)
             self.assertFalse(self.output.exists())
 
+    def test_empty_vanilla_cache_fails_the_run(self):
+        os.environ["VANILLA_CACHE"] = "base.cwv"
+        (self.workspace / "base.cwv").touch()
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        with self.assertRaisesRegex(ValueError, "cache is empty"):
+            self.simulate(0, report, self.cache_loaded.replace("Loaded 1", "Loaded 0"))
+        self.assertFalse(self.output.exists())
+
     def test_outdated_vanilla_cache_is_used_with_a_warning(self):
         os.environ["VANILLA_CACHE"] = "base.cwv"
         (self.workspace / "base.cwv").touch()

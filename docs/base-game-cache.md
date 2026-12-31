@@ -47,7 +47,8 @@ Then check the file without the game:
 ```
 
 The output must contain `Loaded ... base-game instances` and must not contain
-`no base-game data loaded`.
+`no base-game data loaded`. The number of instances must be far above 0. If it is
+0, `$game` is not the folder of the game, and the action refuses the file.
 
 ## 2. Upload it to a release
 
@@ -93,9 +94,9 @@ In **your own workflow**, download the file and pass it on:
     vanilla-cache: base-game.cwv
 ```
 
-If the CLI skips the cache or falls back to a live game installation, the action
-fails at every `fail-on` setting. A `vanilla-cache` set only in a `cwtools.toml`
-does not get this check.
+If the file is empty, or the CLI skips it or falls back to a live game
+installation, the action fails at every `fail-on` setting. A `vanilla-cache` set
+only in a `cwtools.toml` does not get this check.
 
 ## Why a release and not the GitHub Actions cache
 
