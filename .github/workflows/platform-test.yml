@@ -14,6 +14,7 @@ env:
 jobs:
   small:
     name: Small mods (${{ matrix.os }})
+    if: ${{ contains(github.event.head_commit.message, '[small]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +86,140 @@ jobs:
           game: stellaris
           modPath: tests/fixtures/mod
           rules-path: ${{ runner.temp }}/broken-rules
+          since: HEAD
+      - name: Mod in its own repository
+        id: own
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          game: stellaris
+          modPath: own/mod
+          rules-path: tests/fixtures/rules
+      - name: Unknown game
+        id: game
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          game: nope
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+      - name: Release that does not exist
+        id: release
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: v99.0.0
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+      - name: Fitted cache
+        id: fitted
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          modPath: ${{ env.FIXTURE }}/mod
+          rules-path: ${{ env.FIXTURE }}/rules
+          vanilla-cache: fitted.cwv
+      - name: Cache for another mod
+        id: unfitted
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          modPath: ${{ env.FIXTURE }}/mod
+          rules-path: ${{ env.FIXTURE }}/rules
+          vanilla-cache: unfitted.cwv
+      - name: Empty cache
+        id: empty
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          modPath: ${{ env.FIXTURE }}/mod
+          rules-path: ${{ env.FIXTURE }}/rules
+          vanilla-cache: empty.cwv
+      - name: Check all outcomes
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: python3 .github/platform/check.py
+
+  container:
+    name: Container (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: 'python:3.14'}
+          - {image: 'python:3.11-alpine', packages: 'apk add bash curl git'}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      FIXTURE: tests/fixtures/base-game
+      VERSION: v4.2.3
+    steps:
+      - name: Add packages
+        if: ${{ matrix.packages }}
+        shell: sh
+        run: ${{ matrix.packages }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
+        with:
+          persist-credentials: false
+      - name: Python and unit tests
+        continue-on-error: true
+        run: |
+          python3 .github/platform/unit.py
+      - name: Install the CLI for the tests and for cli-path
+        run: python3 .github/platform/install.py ""
+      - name: Prepare the inputs
+        run: |
+          mkdir own && cp -r tests/fixtures/mod own && git init -q own
+          cp -r tests/fixtures/rules "broken-rules"
+          echo 'broken = {' >> "broken-rules/smoke.cwt"
+          mkdir empty-game
+          "$CLI_FILE" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" --rules "$FIXTURE/rules" --output unfitted.cwv
+          "$CLI_FILE" cache-vanilla --game hoi4 --vanilla "$FIXTURE/game" --rules "$FIXTURE/rules" --directory "$FIXTURE/mod" --output fitted.cwv
+          "$CLI_FILE" cache-vanilla --game hoi4 --vanilla empty-game --rules "$FIXTURE/rules" --directory "$FIXTURE/mod" --output empty.cwv
+      - name: Plain
+        id: plain
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+      - name: Gate from the config
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+          config: tests/fixtures/gate.toml
+      - name: Broken rules with since
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.VERSION }}
+          cli-path: ${{ env.LOCAL }}
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: broken-rules
           since: HEAD
       - name: Mod in its own repository
         id: own
