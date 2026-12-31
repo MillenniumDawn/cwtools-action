@@ -85,6 +85,11 @@ Relative paths start at `GITHUB_WORKSPACE`. Paths inside `cwtools.toml` start at
 its directory. The action uses Bash and Python 3 with the standard library.
 Release downloads also need `curl`.
 
+`cli-version` needs a Linux runner. On macOS and Windows, download the CLI in an
+earlier step and pass it as `cli-path`. A job container needs glibc, so Alpine does
+not work. Git does not trust the checkout in a container, so `since` also needs a
+step with `git config --global --add safe.directory '*'` there.
+
 ### Results
 
 The action emits up to ten GitHub annotations, errors first. The step outputs
