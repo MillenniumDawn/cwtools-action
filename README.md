@@ -79,7 +79,7 @@ Set `rules-path` and exactly one of `cli-path` or `cli-version`.
 | `vanilla-cache` | Base game cache (`.cwv`), so the checks that need the base game run. The action fails if the CLI cannot use it. See [how to make one](docs/base-game-cache.md). |
 | `since` | Report only files changed since the merge base with this Git ref. Omit for a full scan. Fetch the relevant history first, for example with `fetch-depth: 0`. |
 | `locLanguages` | Space-separated languages such as `english french`. Defaults to all available languages. |
-| `config` | Explicit, trusted `cwtools.toml`. Without it the action passes an empty config to prevent automatic discovery. |
+| `config` | Explicit, trusted `cwtools.toml`. Inputs win over it, and it wins over the defaults of `game` and `fail-on`. Its `directory`, `rules` and `report-type` are not used. Without it the action passes an empty config to prevent automatic discovery. |
 
 Relative paths start at `GITHUB_WORKSPACE`. Paths inside `cwtools.toml` start at
 its directory. The action uses Bash and Python 3 with the standard library.

@@ -45,6 +45,20 @@ jobs:
         run: |
           test "$COUNT/$ERRORS/$WARNINGS" = 1/0/0
           jq -e '.diagnostics[0].code == "CW107"' "$REPORT"
+      - name: Validate with the game and gate from a config
+        id: gated
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
+          config: tests/fixtures/gate.toml
+      - name: Check that the gate in the config fails the run
+        env:
+          OUTCOME: ${{ steps.gated.outcome }}
+          COUNT: ${{ steps.gated.outputs.reported }}
+        run: test "$OUTCOME/$COUNT" = failure/1
       - name: Download and verify the CLI for the cache tests
         shell: python
         env:

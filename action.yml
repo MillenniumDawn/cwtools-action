@@ -13,8 +13,7 @@ inputs:
     description: Absolute path to a trusted local Rust cwtools binary.
     required: false
   game:
-    description: Game identifier accepted by cwtools validate.
-    default: hoi4
+    description: Game identifier accepted by cwtools validate. Defaults to hoi4.
     required: false
   modPath:
     description: Mod directory relative to the workspace.
@@ -24,8 +23,7 @@ inputs:
     description: Path to a checked-out rules directory or .cwt file.
     required: true
   fail-on:
-    description: 'Severity gate: none, error, warning, info or hint.'
-    default: none
+    description: 'Severity gate: none (default), error, warning, info or hint.'
     required: false
   vanilla-cache:
     description: Base game cache (.cwv) relative to the workspace. See docs/base-game-cache.md.
