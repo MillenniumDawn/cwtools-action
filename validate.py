@@ -22,9 +22,12 @@ SEVERITIES = {
 
 
 def download(url: str) -> bytes:
-    return subprocess.check_output(
-        ["curl", "-qfsSL", "--proto", "=https", "--max-time", "90", "--retry", "2", url]
-    )
+    curl = ["curl", "-qfsSL", "--proto", "=https", "--max-time", "90", "--retry", "2"]
+    result = subprocess.run([*curl, url], capture_output=True, check=False)
+    if result.returncode:
+        reason = result.stderr.decode("utf-8", "replace").strip()
+        raise ValueError(f"Cannot download {url}: {reason}")
+    return result.stdout
 
 
 def executable(directory: Path) -> Path:
@@ -154,8 +157,9 @@ def diagnostics(report: Path) -> dict[str, list[dict]]:
 def publish(groups: dict[str, list[dict]], report: Path) -> None:
     counts = {severity: len(rows) for severity, rows in groups.items()}
     total = sum(counts.values())
-    # GitHub limits annotations per step. Prioritize errors over lower severities.
-    for row in islice(chain.from_iterable(groups.values()), 10):
+    # GitHub shows ten errors per step. Prioritize errors over lower severities, and
+    # leave one for the reason of a failure.
+    for row in islice(chain.from_iterable(groups.values()), 9):
         file = escape(row["file"]).replace(":", "%3A").replace(",", "%2C")
         location = f"file={file}"
         if "startLine" in row:
@@ -176,6 +180,16 @@ def publish(groups: dict[str, list[dict]], report: Path) -> None:
         f"reported={total}\nerrors={counts['Error']}\n"
         f"warnings={counts['Warning']}\nreport={report}\n",
     )
+
+
+def failure(status: int, log: str) -> str:
+    """Say in the CLI's own words why a scan did not finish."""
+    lines = [line.strip() for line in log.splitlines()]
+    errors = [line for line in lines if line.startswith("error: ")]
+    # A few messages have no prefix, and a crash ends with a note on backtraces.
+    others = [line for line in lines if line and not line.startswith("note: ")]
+    reason = "\n".join(line.removeprefix("error: ") for line in errors or others[-1:])
+    return f"cwtools failed with exit code {status}: {reason}"
 
 
 def check_vanilla_cache(log: str) -> None:
@@ -218,6 +232,7 @@ def main() -> int:
     finally:
         print(f"\n::{token}::", flush=True)
     if result.returncode not in (0, 1):
+        print(f"::error::{escape(failure(result.returncode, result.stdout))}")
         return result.returncode
     if os.environ["VANILLA_CACHE"]:
         check_vanilla_cache(result.stdout)
@@ -235,12 +250,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        tarfile.TarError,
-        subprocess.CalledProcessError,
-    ) as error:
+    except (OSError, ValueError, KeyError, tarfile.TarError) as error:
         print(f"::error::{escape(str(error))}")
         raise SystemExit(2) from error
