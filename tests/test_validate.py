@@ -52,8 +52,14 @@ class ActionTests(unittest.TestCase):
             )
         )
 
-    def simulate(self, status, report, log=""):
+    def simulate(self, status, report, log="", rules=()):
         def cli(args, **kwargs):
+            if args[1] == "rules":
+                self.assertEqual(args[2], str(self.rules.resolve()))
+                found = {"schemaVersion": 1, "reported": len(rules)}
+                found["diagnostics"] = list(rules)
+                kwargs["stdout"].write(json.dumps(found).encode())
+                return subprocess.CompletedProcess(args, int(bool(rules)))
             path = Path(args[args.index("--output-file") + 1])
             self.assertFalse(path.is_relative_to(self.workspace))
             self.assertFalse(path.exists())
@@ -63,7 +69,7 @@ class ActionTests(unittest.TestCase):
 
         with patch("validate.subprocess.run", side_effect=cli) as run:
             self.assertEqual(validate.main(), status)
-        return run.call_args.args[0]
+        return run.call_args_list[0].args[0]
 
     def test_default_policy_ignores_mod_config_and_preserves_paths(self):
         (self.mod / "cwtools.toml").write_text("allow-empty = true")
@@ -137,11 +143,29 @@ class ActionTests(unittest.TestCase):
             "code": "CW604",
             "file": "rules/Config/bad.cwt",
             "message": "unclosed clause",
+            "startLine": 7,
+            "startColumn": 1,
         }
-        report = {"schemaVersion": 1, "reported": 1, "diagnostics": [row]}
-        with self.assertRaisesRegex(ValueError, r"bad\.cwt: unclosed clause"):
-            self.simulate(0, report)
-        self.assertIn("errors=1\n", self.output.read_text())
+        other = dict(row, startLine=9, message="a\n::error::b")
+        # `since` and a config can leave the errors in the rules out of the report.
+        for count, rows in enumerate(([], [row])):
+            report = {"schemaVersion": 1, "reported": count, "diagnostics": rows}
+            with (
+                self.subTest(report=report),
+                self.assertRaisesRegex(ValueError, r"2\. First: .*bad\.cwt:7: uncl"),
+            ):
+                self.simulate(0, report, rules=[row, other])
+            self.assertIn(f"errors={count}\n", self.output.read_text())
+            self.assertIn(
+                "Error in the rules: rules/Config/bad.cwt:9: a%0A::error::b\n",
+                self.log.getvalue(),
+            )
+
+    def test_warnings_in_the_rules_do_not_fail_the_run(self):
+        row = {"severity": "Warning", "code": "CW603", "file": "a.cwt", "message": "x"}
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        self.simulate(0, report, rules=[row])
+        self.assertNotIn("Error", self.log.getvalue())
 
     def test_finding_without_a_code_is_annotated_with_its_message_only(self):
         row = {"severity": "Error", "code": "", "file": "a.txt", "message": "unclosed"}

@@ -197,6 +197,31 @@ def check_vanilla_cache(log: str) -> None:
         print(f"::warning::{escape(warning)}")
 
 
+def check_rules(args: list[str], directory: Path) -> None:
+    """Reject broken rules at every `fail-on` setting.
+
+    The CLI keeps going with the rules it could load. `since` and the filters in a
+    config can leave the errors in the rules out of the scan's report.
+    """
+    report = directory / "rules.json"
+    rules = args[args.index("--rules") + 1]
+    with report.open("wb") as stream:
+        subprocess.run(
+            [args[0], "rules", rules, "--report-type", "json-detailed"],
+            stdout=stream,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    errors = [
+        f"{row['file']}:{row.get('startLine', 1)}: {row['message']}"
+        for row in diagnostics(report)["Error"]
+    ]
+    for error in errors:
+        print(f"Error in the rules: {escape(error)}")
+    if errors:
+        raise ValueError(f"Errors in the rules: {len(errors)}. First: {errors[0]}")
+
+
 def main() -> int:
     directory = Path(tempfile.mkdtemp(prefix="cwtools-", dir=os.environ["RUNNER_TEMP"]))
     report = directory / "report.json"
@@ -223,12 +248,7 @@ def main() -> int:
         check_vanilla_cache(result.stdout)
     groups = diagnostics(report)
     publish(groups, report)
-    # The CLI keeps going with the rules it could load, so "fail-on: none" would
-    # pass on a scan that skipped part of the mod.
-    broken = [row for row in groups["Error"] if row["code"].startswith("CW60")]
-    if broken:
-        first = f"{broken[0]['file']}: {broken[0]['message']}"
-        raise ValueError(f"Errors in the rules: {len(broken)}. First: {first}")
+    check_rules(args, directory)
     return result.returncode
 
 
