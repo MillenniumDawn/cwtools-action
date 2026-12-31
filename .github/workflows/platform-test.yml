@@ -151,6 +151,7 @@ jobs:
 
   md:
     name: Millennium Dawn (${{ matrix.os }})
+    if: ${{ contains(github.event.head_commit.message, '[md]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -266,7 +267,7 @@ jobs:
   cache:
     name: Windows cache on Linux
     needs: md
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[md]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -21,7 +21,8 @@ class ActionTests(unittest.TestCase):
     )
 
     def setUp(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.cli = str(root / "trusted path" / "cwtools")
         self.workspace = root / "checkout"
         self.mod = self.workspace / "my mod"
         self.mod.mkdir(parents=True)
@@ -40,7 +41,7 @@ class ActionTests(unittest.TestCase):
                 RUNNER_TEMP=str(root),
                 RUNNER_ARCH="X64",
                 RUNNER_OS="Linux",
-                CLI_PATH="/trusted path/cwtools",
+                CLI_PATH=self.cli,
                 CLI_VERSION="",
                 MOD_PATH="my mod",
                 RULES_PATH="rules/Config",
@@ -55,7 +56,8 @@ class ActionTests(unittest.TestCase):
 
     def simulate(self, status, report, log="", rules=()):
         def cli(args, **kwargs):
-            if args[1:3] == ["rules", str(self.rules)]:
+            if args[1] == "rules":
+                self.assertEqual(args[2], str(self.rules.resolve()))
                 found = {"schemaVersion": 1, "reported": len(rules)}
                 found["diagnostics"] = list(rules)
                 kwargs["stdout"].write(json.dumps(found).encode())
@@ -77,9 +79,7 @@ class ActionTests(unittest.TestCase):
     def test_default_policy_ignores_mod_config_and_preserves_paths(self):
         (self.mod / "cwtools.toml").write_text("allow-empty = true")
         args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
-        self.assertEqual(
-            args[:4], ["/trusted path/cwtools", "validate", "--game", "hoi4"]
-        )
+        self.assertEqual(args[:4], [self.cli, "validate", "--game", "hoi4"])
         self.assertEqual(
             args[4:8], ["--directory", str(self.mod), "--rules", str(self.rules)]
         )
@@ -222,7 +222,7 @@ class ActionTests(unittest.TestCase):
         config = self.workspace / "cwtools.toml"
         report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
 
-        config.write_text('\ufefffail-on = "error"\n  game="stellaris"\n')
+        config.write_text('\ufefffail-on = "error"\n  game="stellaris"\n', "utf-8")
         args = self.simulate(1, report)
         self.assertNotIn("--fail-on", args)
         self.assertNotIn("--game", args)
