@@ -21,7 +21,8 @@ class ActionTests(unittest.TestCase):
     )
 
     def setUp(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.cli = str(root / "trusted path" / "cwtools")
         self.workspace = root / "checkout"
         self.mod = self.workspace / "my mod"
         self.mod.mkdir(parents=True)
@@ -39,7 +40,7 @@ class ActionTests(unittest.TestCase):
                 RUNNER_TEMP=str(root),
                 RUNNER_ARCH="X64",
                 RUNNER_OS="Linux",
-                CLI_PATH="/trusted path/cwtools",
+                CLI_PATH=self.cli,
                 CLI_VERSION="",
                 MOD_PATH="my mod",
                 RULES_PATH="rules/Config",
@@ -68,9 +69,7 @@ class ActionTests(unittest.TestCase):
     def test_default_policy_ignores_mod_config_and_preserves_paths(self):
         (self.mod / "cwtools.toml").write_text("allow-empty = true")
         args = self.simulate(0, {"schemaVersion": 1, "reported": 0, "diagnostics": []})
-        self.assertEqual(
-            args[:4], ["/trusted path/cwtools", "validate", "--game", "hoi4"]
-        )
+        self.assertEqual(args[:4], [self.cli, "validate", "--game", "hoi4"])
         self.assertEqual(
             args[4:8], ["--directory", str(self.mod), "--rules", str(self.rules)]
         )
