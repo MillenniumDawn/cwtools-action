@@ -92,7 +92,8 @@ The action emits up to ten GitHub annotations, errors first. The step outputs
 absolute path to the CLI's `json-detailed` file in the runner's temp directory.
 Use `steps.scan.outputs.report` in a later step to upload it. The example checks
 for a report even on failure. Incomplete scans do not publish a report output.
-A scan with broken rules does, so you can see which rules file is wrong.
+A scan with broken rules does. The log lists every error in the rules, because
+`since` and the filters in a `config` can leave them out of the report.
 
 ### Migrating from the original action
 

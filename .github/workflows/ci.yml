@@ -57,6 +57,25 @@ jobs:
           sys.path.insert(0, os.environ["GITHUB_WORKSPACE"])
           from validate import executable
           executable(Path(os.environ["RUNNER_TEMP"]))
+      - name: Break a copy of the rules
+        run: |
+          cp -r tests/fixtures/rules "$RUNNER_TEMP/broken-rules"
+          echo 'broken = {' >> "$RUNNER_TEMP/broken-rules/smoke.cwt"
+      - name: Validate changed files only, with the broken rules
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-path: ${{ runner.temp }}/cwtools
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: ${{ runner.temp }}/broken-rules
+          since: HEAD
+      - name: Check that broken rules fail when the report leaves them out
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+          COUNT: ${{ steps.broken.outputs.reported }}
+        run: test "$OUTCOME/$COUNT" = failure/0
       - name: Make caches with and without the mod's replace_path rules
         run: |
           cli="$RUNNER_TEMP/cwtools"
