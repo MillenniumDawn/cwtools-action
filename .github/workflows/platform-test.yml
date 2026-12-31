@@ -156,8 +156,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {image: 'python:3.14'}
-          - {image: 'python:3.11-alpine', packages: 'apk add bash curl git'}
+          - {image: 'python:3.14', trust: "git config --global --add safe.directory '*'"}
+          - {image: 'debian:13', packages: 'apt-get update && apt-get install -y python3 curl git', trust: "git config --global --add safe.directory '*'"}
+          - {image: 'fedora:latest', packages: 'dnf install -y -q python3 curl git', trust: "git config --global --add safe.directory '*'"}
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     timeout-minutes: 15
@@ -181,6 +182,8 @@ jobs:
           python3 .github/platform/unit.py
       - name: Install the CLI for the tests and for cli-path
         run: python3 .github/platform/install.py ""
+      - name: Let Git read the checkout
+        run: ${{ matrix.trust }}
       - name: Prepare the inputs
         run: |
           mkdir own && cp -r tests/fixtures/mod own && git init -q own
@@ -283,6 +286,22 @@ jobs:
         env:
           STEPS: ${{ toJSON(steps) }}
         run: python3 .github/platform/check.py
+
+  alpine:
+    name: Alpine
+    if: ${{ !contains(github.event.head_commit.message, '[md]') }}
+    runs-on: ubuntu-latest
+    container: python:3.14-alpine
+    steps:
+      - run: apk add bash curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # 7.0.1
+      - name: Plain
+        uses: ./
+        with:
+          cli-version: v4.2.3
+          game: stellaris
+          modPath: tests/fixtures/mod
+          rules-path: tests/fixtures/rules
 
   md:
     name: Millennium Dawn (${{ matrix.os }})
