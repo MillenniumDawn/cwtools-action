@@ -28,6 +28,23 @@ jobs:
           docker run --rm --volume "$PWD:/repo:ro" --workdir /repo
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           .github/workflows/*.yml examples/GitHub_CWToolsCI.yml
+      - name: Put a copy of the Stellaris fixture into its own repository
+        run: |
+          mkdir own
+          cp -r tests/fixtures/mod own
+          git init -q own
+      - name: Validate the copy
+        id: own
+        uses: ./
+        with:
+          cli-version: ${{ env.CLI }}
+          game: stellaris
+          modPath: own/mod
+          rules-path: tests/fixtures/rules
+      - name: Check that its paths start at the root of that repository
+        env:
+          REPORT: ${{ steps.own.outputs.report }}
+        run: jq -e '.diagnostics[0].file == "mod/events/smoke.txt"' "$REPORT"
       - name: Validate a Stellaris fixture with a released CLI
         id: scan
         uses: ./

@@ -27,6 +27,7 @@ class ActionTests(unittest.TestCase):
         self.mod.mkdir(parents=True)
         self.rules = self.workspace / "rules" / "Config"
         self.rules.mkdir(parents=True)
+        self.repository = self.workspace
         self.summary = root / "summary"
         self.output = root / "output"
         self.log = self.enterContext(redirect_stdout(io.StringIO()))
@@ -57,6 +58,9 @@ class ActionTests(unittest.TestCase):
             path = Path(args[args.index("--output-file") + 1])
             self.assertFalse(path.is_relative_to(self.workspace))
             self.assertFalse(path.exists())
+            self.assertEqual(
+                kwargs["env"]["GITHUB_WORKSPACE"], str(self.repository.resolve())
+            )
             if report is not None:
                 path.write_text(json.dumps(report))
             return subprocess.CompletedProcess(args, status, stdout=log)
@@ -223,6 +227,17 @@ class ActionTests(unittest.TestCase):
         warning = "vanilla cache base.cwv was built with other rules"
         self.simulate(0, report, self.cache_loaded + f"warn: {warning}\n")
         self.assertIn(f"::warning::{warning}", self.log.getvalue())
+
+    def test_paths_start_at_the_repository_that_holds_the_mod(self):
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        (self.mod / "submodule").mkdir()
+        (self.mod / "submodule/.git").touch()
+        (self.mod / ".git").mkdir()
+        self.repository = self.mod
+        for path in ("my mod", "my mod/submodule"):
+            with self.subTest(path=path):
+                os.environ["MOD_PATH"] = path
+                self.simulate(0, report)
 
     def test_symlink_outside_workspace_is_not_a_mod(self):
         (self.workspace / "outside").symlink_to(self.workspace.parent)
