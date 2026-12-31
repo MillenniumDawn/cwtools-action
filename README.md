@@ -22,10 +22,10 @@ Choose a Millennium Dawn branch, tag or commit (`main` by default). Leave
   failed. The artifact expires after 14 days.
 - This scan uses the HOI4 rules that the VS Code extension currently uses, read
   from [`rules-pins-v2.json`](https://github.com/MillenniumDawn/cwtools-vscode/blob/main/rules-pins-v2.json),
-  and no base game, so CW113, CW222, CW292 and CW500 do not run. Set `cache_release`
-  or the variable `HOI4_CACHE_RELEASE` to turn them on, as described in
-  [Check a mod against the base game](docs/base-game-cache.md). The mod's
-  `cwtools.toml` is ignored.
+  and no base game. The checks that need one do not run, and the log names them.
+  Set `cache_release` or the variable `HOI4_CACHE_RELEASE` to turn them on, as
+  described in [Check a mod against the base game](docs/base-game-cache.md). The
+  mod's `cwtools.toml` is ignored.
 
 ## Choose the CLI version
 
@@ -35,13 +35,12 @@ and choose it in this order:
 
 1. `cli_version`, to test a release for one run.
 2. The Actions repository variable `CWTOOLS_CLI_VERSION`, for long-term use.
-3. The default in the workflow file, `v4.2.2`.
+3. The default in the workflow file, `v4.2.3`.
 
 The release must include `SHA256SUMS` and the Linux CLI archive. Older releases
-such as `v4.0.19` have only the VSIX and will not work. Use v4.2.1 or later for
-HOI4: older versions misread the current rules and report idea pictures wrongly
-when a base game cache is used. Download and checksum
-failures stop the job.
+such as `v4.0.19` have only the VSIX and will not work. Use v4.2.3 or later for
+HOI4: older versions misread the current rules and report errors that are not
+there. Download and checksum failures stop the job.
 
 ## Use in your mod
 
@@ -58,7 +57,7 @@ rules, call the action directly:
   id: scan
   uses: MillenniumDawn/cwtools-action@0036ceb7600178b49c7ec515275c1729b42eb471
   with:
-    cli-version: v4.2.2
+    cli-version: v4.2.3
     modPath: mod
     rules-path: rules/Config
     fail-on: error
@@ -73,7 +72,7 @@ Set `rules-path` and exactly one of `cli-path` or `cli-version`.
 | `cli-path` | Absolute path to a trusted Rust `cwtools` binary. Never run a binary from an untrusted mod checkout. |
 | `cli-version` | Exact `vX.Y.Z` or `vX.Y.Z-pre.N` tag. Verifies the Linux x64 or arm64 archive against the release's `SHA256SUMS`. |
 | `rules-path` | Directory containing `.cwt` rules or a single rules file. For HOI4 this is `Config` in the rules checkout. |
-| `game` | Defaults to `hoi4`. The CLI also accepts `stellaris`, `eu4`, `eu5`, `ck2`, `ck3`, `vic2`, `vic3`, `ir` and `custom`. Coverage varies by game. |
+| `game` | Defaults to `hoi4`. The CLI also accepts `stellaris`, `eu4` and `custom`. Coverage varies by game. The last release for `eu5`, `ck2`, `ck3`, `vic2`, `vic3` and `ir` is v4.2.2. |
 | `modPath` | Mod directory inside the workspace. Defaults to the workspace root. |
 | `fail-on` | `none` (default), `error`, `warning`, `info` or `hint`. Changes the exit status, not the report. Errors in the rules fail at every setting. |
 | `vanilla-cache` | Base game cache (`.cwv`), so the checks that need the base game run. The action fails if the CLI cannot use it. See [how to make one](docs/base-game-cache.md). |
