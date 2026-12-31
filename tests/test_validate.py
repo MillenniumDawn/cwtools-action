@@ -128,7 +128,7 @@ class ActionTests(unittest.TestCase):
             "::error file=a%2C%3A%0A.txt,line=42,col=5::CW100: 100%25%0D%0A::error::oops",
             log,
         )
-        self.assertEqual(log.count("::warning file=mod/a.txt::"), 9)
+        self.assertEqual(log.count("::warning file=mod/a.txt::"), 8)
         self.assertNotIn("\n::error::oops", log)
 
     def test_broken_rules_fail_a_report_only_run_but_keep_the_report(self):
@@ -148,11 +148,23 @@ class ActionTests(unittest.TestCase):
         self.simulate(0, {"schemaVersion": 1, "reported": 1, "diagnostics": [row]})
         self.assertIn("::error file=a.txt::unclosed\n", self.log.getvalue())
 
-    def test_incomplete_scan_does_not_publish_partial_data(self):
-        for status in (2, 3, 4):
-            with self.subTest(status=status):
-                self.simulate(
-                    status, {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+    def test_incomplete_scan_gives_the_reason_and_no_partial_data(self):
+        report = {"schemaVersion": 1, "reported": 0, "diagnostics": []}
+        for status, log, reason in (
+            (2, "Using config a.toml\nUnknown game: x.\n", "Unknown game: x."),
+            (2, "error: invalid value\n\nFor more, try '--help'.\n", "invalid value"),
+            (3, "error: a.txt\nWrote b\nerror: incomplete\n", "a.txt%0Aincomplete"),
+            (4, "  note: no base game\nerror: 0 types: r\n", "0 types: r"),
+            (101, "thread 'main' panicked at a.rs:1:\n100%\nnote: run\n", "100%25"),
+            (-9, "", ""),
+        ):
+            with self.subTest(status=status, log=log):
+                self.simulate(status, report, log)
+                self.assertTrue(
+                    self.log.getvalue().endswith(
+                        f"::\n::error::cwtools failed with exit code {status}: {reason}\n"
+                    ),
+                    self.log.getvalue(),
                 )
                 self.assertFalse(self.output.exists())
                 self.assertFalse(self.summary.exists())
@@ -243,6 +255,14 @@ class ActionTests(unittest.TestCase):
             ):
                 os.environ.update(CLI_PATH=path, CLI_VERSION=version)
                 validate.executable(self.workspace)
+
+    def test_failed_download_names_the_file_and_the_reason(self):
+        curl = subprocess.CompletedProcess([], 22, b"", b"curl: (22) error: 404\n")
+        with (
+            patch("validate.subprocess.run", return_value=curl),
+            self.assertRaisesRegex(ValueError, r"^Cannot .* https://a/b: .* 404$"),
+        ):
+            validate.download("https://a/b")
 
     @patch("validate.download")
     def test_release_uses_only_the_matching_verified_executable(self, download):

@@ -87,7 +87,8 @@ Release downloads also need `curl`.
 
 ### Results
 
-The action emits up to ten GitHub annotations, errors first. The step outputs
+The action emits up to nine GitHub annotations for findings, errors first. GitHub
+shows ten errors per step, so the reason for a failure still fits. The step outputs
 `reported`, `errors` and `warnings` count the entire report. `report` is the
 absolute path to the CLI's `json-detailed` file in the runner's temp directory.
 Use `steps.scan.outputs.report` in a later step to upload it. The example checks
